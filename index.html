@@ -10,10 +10,10 @@
       color-scheme: light dark;
       --frame-gutter: clamp(12px, 2.2vw, 40px);
       background:
-        radial-gradient(ellipse at 84% 17%, light-dark(#fffbeb, #4c4538), transparent 35%),
-        radial-gradient(ellipse at 13% 92%, light-dark(#f5f9ff, #3f4b61), transparent 42%),
-        radial-gradient(ellipse at 84% 96%, light-dark(#a0afca, #263652), transparent 56%),
-        linear-gradient(125deg, light-dark(#838e9f, #111922), light-dark(#e7ebee, #3d4753) 31%, light-dark(#b5bfcb, #222936) 72%, light-dark(#d1d6df, #4c515e));
+        radial-gradient(ellipse at 86% 12%, light-dark(#f4e8d9, #594b42), transparent 38%),
+        radial-gradient(ellipse at 14% 92%, light-dark(#dce3d7, #3e4c45), transparent 43%),
+        radial-gradient(ellipse at 85% 96%, light-dark(#afa5b3, #463d4e), transparent 59%),
+        linear-gradient(125deg, light-dark(#8e9a90, #222b27), light-dark(#ece6df, #4a4944) 31%, light-dark(#bbb5b6, #322d34) 72%, light-dark(#d7c9cb, #51474a));
       background-attachment: fixed;
       min-height: 100%;
     }
@@ -25,24 +25,24 @@
   <style>
     #workbench-detail {
       color-scheme: light dark;
-      --surface: light-dark(#fff, #292b31);
-      --canvas: light-dark(#f2f3f6, #24262c);
-      --glass: light-dark(rgb(248 251 255 / .23), rgb(20 25 33 / .33));
-      --glass-light: light-dark(rgb(255 255 255 / .54), rgb(220 230 249 / .13));
-      --glass-shade: light-dark(rgb(223 230 240 / .19), rgb(24 31 45 / .26));
-      --rim: light-dark(rgb(255 255 255 / .82), rgb(231 239 255 / .24));
-      --border: light-dark(rgb(46 61 82 / .18), rgb(218 224 238 / .18));
-      --text: light-dark(#18222d, #f0f3fa);
-      --muted: light-dark(#465465, #b6c1d2);
-      --accent: light-dark(#1c4e83, #a9ceff);
-      --on-accent: light-dark(#fff, #132034);
-      --selected: light-dark(rgb(231 239 252 / .73), rgb(83 116 168 / .35));
-      --nav-selected: light-dark(#272a31, #e1e5ef);
-      --nav-selected-text: light-dark(#fff, #252832);
-      --amber: light-dark(#865120, #f0c68f);
-      --amber-bg: light-dark(#f9efdf, #43362d);
-      --blue: light-dark(#365989, #c0d5f9);
-      --blue-bg: light-dark(#e8eef9, #303b56);
+      --surface: light-dark(#fdfaf6, #34322f);
+      --canvas: light-dark(#ece9e3, #2c302c);
+      --glass: light-dark(rgb(248 246 241 / .23), rgb(26 28 25 / .33));
+      --glass-light: light-dark(rgb(255 252 247 / .54), rgb(231 227 219 / .13));
+      --glass-shade: light-dark(rgb(222 222 213 / .19), rgb(32 38 34 / .26));
+      --rim: light-dark(rgb(255 254 249 / .82), rgb(235 231 224 / .24));
+      --border: light-dark(rgb(57 64 54 / .19), rgb(224 225 216 / .18));
+      --text: light-dark(#252c26, #f2eee7);
+      --muted: light-dark(#4e554d, #c1c2b8);
+      --accent: light-dark(#3c5c4c, #b3cbb9);
+      --on-accent: light-dark(#fff, #26332b);
+      --selected: light-dark(rgb(215 227 214 / .76), rgb(108 139 116 / .32));
+      --nav-selected: light-dark(#3d4a42, #d9e2d7);
+      --nav-selected-text: light-dark(#fff, #2b352d);
+      --amber: light-dark(#774d43, #e1b9a8);
+      --amber-bg: light-dark(#f1e2d8, #473830);
+      --blue: light-dark(#594e67, #d6c7e0);
+      --blue-bg: light-dark(#e8e1ec, #40394a);
       --edge: clamp(14px, 1.85vw, 30px);
       --control-radius: 12px;
       --pane-gap: clamp(8px, .85vw, 16px);
@@ -71,7 +71,7 @@
     #workbench-detail .muted { color: var(--muted); font-size: 12px; }
     #workbench-detail .bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; min-height: 66px; padding: 12px var(--edge) 9px; }
     #workbench-detail .brand { display: flex; align-items: center; gap: 11px; font-size: 18px; font-weight: 730; letter-spacing: -.025em; }
-    #workbench-detail .brand-mark { display: grid; place-items: center; width: 35px; height: 35px; color: var(--nav-selected-text); background: linear-gradient(145deg, color-mix(in srgb, var(--nav-selected) 76%, #8792a4), var(--nav-selected) 70%); border-radius: 12px; font-size: 18px; box-shadow: inset 0 1px 1px rgb(255 255 255 / .3), 0 3px 9px rgb(25 34 47 / .19); }
+    #workbench-detail .brand-mark { display: grid; place-items: center; width: 35px; height: 35px; color: var(--nav-selected-text); background: linear-gradient(145deg, color-mix(in srgb, var(--nav-selected) 76%, #919886), var(--nav-selected) 70%); border-radius: 12px; font-size: 18px; box-shadow: inset 0 1px 1px rgb(255 255 255 / .3), 0 3px 9px rgb(25 34 29 / .19); }
     #workbench-detail .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 12px; border-radius: var(--control-radius); border: 1px solid var(--rim); background: linear-gradient(155deg, var(--glass-light), var(--glass-shade)); box-shadow: 0 1px 3px rgb(35 46 62 / .08); font-weight: 560; white-space: nowrap; }
     #workbench-detail .button:not(:disabled):hover { background: var(--canvas); }
     #workbench-detail .primary { background: linear-gradient(156deg, color-mix(in srgb, var(--nav-selected) 76%, #7a8597), var(--nav-selected) 72%); color: var(--nav-selected-text); border-color: rgb(25 30 38 / .25); box-shadow: inset 0 1px 1px rgb(255 255 255 / .27), 0 3px 9px rgb(0 0 0 / .16); }
@@ -143,7 +143,7 @@
     #workbench-detail .metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
     #workbench-detail .metadata label { display: grid; gap: 4px; min-width: 0; }
     #workbench-detail .metadata :is(select, input) { width: 100%; }
-    #workbench-detail .next { margin-top: 17px; padding: 13px 15px; border: 1px solid var(--rim); border-radius: 16px; background: linear-gradient(118deg, var(--selected), var(--glass-light) 56%, light-dark(rgb(255 246 219 / .52), rgb(231 197 137 / .15))); box-shadow: inset 0 1px 1px var(--rim), 0 4px 13px rgb(35 52 78 / .09); }
+    #workbench-detail .next { margin-top: 17px; padding: 13px 15px; border: 1px solid var(--rim); border-radius: 16px; background: linear-gradient(118deg, var(--selected), var(--glass-light) 56%, light-dark(rgb(236 211 208 / .55), rgb(179 131 130 / .16))); box-shadow: inset 0 1px 1px var(--rim), 0 4px 13px rgb(45 52 42 / .09); }
     #workbench-detail .next h3 { color: var(--accent); }
     #workbench-detail #wb-next { display: block; margin-top: 4px; overflow-wrap: anywhere; }
     #workbench-detail .detail-section { margin-top: 17px; padding: 12px 14px; border: 1px solid var(--rim); border-radius: 16px; background: linear-gradient(144deg, var(--glass-light), var(--glass-shade)); box-shadow: inset 0 1px 1px var(--rim), 0 4px 12px rgb(35 52 78 / .07); }
@@ -507,7 +507,7 @@
 
       function inView(task, scope) {
         if (scope === 'all') return true;
-        if (scope === 'today') return Boolean(task.focusDate);
+        if (scope === 'today') return Boolean(task.focusDate) && task.status !== '已完成';
         if (scope === 'waiting') return task.status === '等待中';
         return projectScope(task.project) === scope;
       }
@@ -708,6 +708,7 @@
         find('[data-breadcrumb]').textContent = task.stream ? `${task.project} / ${task.stream}` : task.project;
         find('[data-wait-fields]').hidden = task.status !== '等待中';
         const pinned = Boolean(task.focusDate);
+        find('[data-focus]').hidden = task.status === '已完成';
         find('[data-focus]').setAttribute('aria-pressed', String(pinned));
         find('[data-focus]').textContent = pinned ? '移出今日推进' : '加入今日推进';
         find('[data-subtask-name]').value = '';
@@ -976,6 +977,7 @@
             return;
           }
           if (key === 'project' && task.project !== normalized) delete task.stream;
+          if (key === 'status' && (normalized === '已完成' || task.status === '已完成')) task.focusDate = '';
           task[key] = normalized;
           saveTasks();
           refresh();
