@@ -48,6 +48,9 @@
     #workbench-detail .brand-mark { display: grid; place-items: center; width: 28px; height: 28px; color: var(--on-accent); background: var(--accent); border-radius: 8px; }
     #workbench-detail .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); }
     #workbench-detail .primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    #workbench-detail .cloud-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    #workbench-detail .cloud-status { padding: 8px 16px; border-bottom: 1px solid var(--border); }
+    #workbench-detail .cloud-status p { margin-bottom: 5px; }
     #workbench-detail .layout { display: grid; grid-template-columns: 144px minmax(0, 1fr); }
     #workbench-detail .sidebar { padding: 15px 9px; background: var(--canvas); border-right: 1px solid var(--border); }
     #workbench-detail nav { display: grid; gap: 4px; }
@@ -140,8 +143,20 @@
 
   <header class="bar">
     <div class="brand"><span class="brand-mark"><span aria-hidden="true">▤</span></span>项目工作台</div>
-    <button type="button" class="button primary" data-new><span aria-hidden="true">+</span>新建任务</button>
+    <div class="cloud-actions">
+      <button type="button" class="button" data-login>登录同步</button>
+      <button type="button" class="button" data-logout hidden>退出登录</button>
+      <button type="button" class="button primary" data-new><span aria-hidden="true">+</span>新建任务</button>
+    </div>
   </header>
+  <div class="cloud-status">
+    <p class="muted" data-cloud-status role="status">本地模式 · 登录后可跨设备同步</p>
+    <div class="cloud-actions">
+      <button type="button" class="button" data-import hidden>导入本机任务</button>
+      <button type="button" class="button" data-sync hidden>同步</button>
+      <button type="button" class="button" data-cloud-reload hidden>加载云端</button>
+    </div>
+  </div>
   <div class="layout">
     <aside class="sidebar">
       <nav aria-label="任务视图" data-views>
@@ -197,6 +212,17 @@
     <div class="dialog-buttons"><button type="button" class="button" data-cancel>取消</button><button type="button" class="button primary" data-create>创建</button></div>
   </dialog>
 
+  <dialog data-login-dialog aria-labelledby="wb-login-heading">
+    <form data-login-form>
+      <h3 id="wb-login-heading">登录工作台</h3>
+      <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="muted" data-login-message role="alert"></p>
+      <div class="dialog-buttons"><button type="button" class="button" data-login-cancel>取消</button><button type="submit" class="button primary">登录</button></div>
+    </form>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js"></script>
   <script>
     (() => {
       const root = document.getElementById('workbench-detail');
@@ -236,30 +262,118 @@
           next: '集中确认仍未敲定的会议时间', notes: '', subtasks: [] }
       ];
 
-      function readTasks() {
+      function readCached(key) {
         try {
-          const saved = localStorage.getItem(storageKey);
-          const items = saved ? JSON.parse(saved) : null;
-          if (Array.isArray(items) && items.every((task) => task?.id && Array.isArray(task.subtasks))) return items;
+          return JSON.parse(localStorage.getItem(key) ?? 'null');
         } catch {
-          find('[data-storage-message]').hidden = false;
+          return null;
         }
-        return sampleTasks;
       }
 
-      function saveTasks() {
+      function writeCached(key, value) {
         try {
-          localStorage.setItem(storageKey, JSON.stringify(tasks));
+          if (value === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, JSON.stringify(value));
         } catch {
           find('[data-storage-message]').hidden = false;
         }
+      }
+
+      const isTaskList = (items) => Array.isArray(items) && items.every((task) =>
+        typeof task?.id === 'string' && Array.isArray(task.subtasks));
+      function readTasks() {
+        const items = readCached(storageKey);
+        return isTaskList(items) ? items : structuredClone(sampleTasks);
       }
 
       const tasks = readTasks();
+      const cloud = window.supabase?.createClient('https://yytyntrgqkddfsliooke.supabase.co', 'sb_publishable_r82IW91PSRwRa_dye0g1Cw_qU0zLeDW', {
+        auth: { storageKey: 'project-workspace-supabase-session', detectSessionInUrl: false }
+      });
+      const documentTable = 'project_workspace_documents';
+      let account = null;
+      let cloudVersion = null;
+      let dirty = false;
+      let conflict = false;
+      let saving = null;
+      let saveTimer;
+
+      function showCloud(message) {
+        find('[data-cloud-status]').textContent = message;
+        find('[data-login]').hidden = Boolean(account);
+        find('[data-logout]').hidden = !account;
+        find('[data-import]').hidden = !account || !isTaskList(readCached(storageKey));
+        find('[data-sync]').hidden = !account || conflict;
+        find('[data-cloud-reload]').hidden = !account || !conflict;
+      }
+
+      const draftKey = () => `${storageKey}:draft:${account.id}`;
+
+      function saveTasks() {
+        if (!account) { writeCached(storageKey, tasks); return; }
+        dirty = true;
+        const baseVersion = conflict ? readCached(draftKey())?.version : cloudVersion;
+        writeCached(draftKey(), { version: baseVersion, tasks });
+        if (conflict) return;
+        showCloud('有修改待同步');
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(syncTasks, 400);
+      }
+
+      async function syncTasks() {
+        if (saving) await saving;
+        if (!account || !dirty || conflict) return;
+        if (saving) return syncTasks();
+        const userId = account.id;
+        dirty = false;
+        const snapshot = structuredClone(tasks);
+        const version = cloudVersion;
+        saving = (async () => {
+          showCloud('正在保存到云端…');
+          try {
+            const table = cloud.from(documentTable);
+            const result = version === null
+              ? await table.insert({ user_id: userId, tasks: snapshot, version: 1 }).select('version').single()
+              : await table.update({ tasks: snapshot, version: version + 1 }).eq('user_id', userId).eq('version', version).select('version').maybeSingle();
+            if (result.error && result.error.code !== '23505') throw result.error;
+            if (!result.data) {
+              conflict = true;
+              dirty = true;
+              showCloud('云端有更新。本机修改已留作草稿，可选择加载云端版本。');
+              return;
+            }
+            cloudVersion = result.data.version;
+            writeCached(draftKey(), dirty ? { version: cloudVersion, tasks } : null);
+            showCloud(dirty ? '有修改待同步' : '已保存到云端');
+          } catch {
+            dirty = true;
+            showCloud('云端保存失败，修改已留在本机。点「同步」重试。');
+          }
+        })();
+        try { await saving; } finally { saving = null; }
+      }
+
+      async function loadCloud(session, discardDraft = false) {
+        const { data, error } = await cloud.from(documentTable).select('tasks,version').eq('user_id', session.user.id).maybeSingle();
+        if (error) throw error;
+        if (account && !discardDraft && dirty && !conflict) return;
+        account = session.user;
+        cloudVersion = data?.version ?? null;
+        if (discardDraft) writeCached(draftKey(), null);
+        const draft = readCached(draftKey());
+        const hasDraft = isTaskList(draft?.tasks);
+        conflict = hasDraft && draft.version !== cloudVersion;
+        dirty = hasDraft;
+        tasks.splice(0, tasks.length, ...(hasDraft ? draft.tasks : data?.tasks ?? []));
+        selectView('all');
+        showCloud(conflict ? '云端有更新。本机草稿仍可查看。' : hasDraft ? '正在恢复本机草稿…' : '已连接云端');
+        if (hasDraft && !conflict) await syncTasks();
+      }
       const projectScope = (project) => `project:${project}`;
       let view = 'all';
       let selectedId = tasks[0]?.id;
       const dialog = find('dialog');
+      const loginDialog = find('[data-login-dialog]');
       const categoryFilter = find('[data-category-filter]');
       const statusFilter = find('[data-status-filter]');
       const taskList = find('[data-task-list]');
@@ -511,7 +625,74 @@
       find('[data-task-name]').addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.isComposing) createTask();
       });
+
+      find('[data-login]').addEventListener('click', () => {
+        find('[data-login-message]').textContent = cloud ? '' : '登录组件未能加载，请刷新页面。';
+        loginDialog.showModal();
+      });
+      find('[data-login-cancel]').addEventListener('click', () => loginDialog.close());
+      find('[data-login-form]').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!cloud) return;
+        const form = event.currentTarget;
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        find('[data-login-message]').textContent = '正在登录…';
+        try {
+          const credentials = new FormData(form);
+          const { data, error } = await cloud.auth.signInWithPassword({ email: credentials.get('email'), password: credentials.get('password') });
+          if (error) throw error;
+          await loadCloud(data.session);
+          loginDialog.close();
+        } catch (error) {
+          find('[data-login-message]').textContent = error?.code === 'invalid_credentials' ? '邮箱或密码不匹配。' : '登录或载入任务失败，请重试。';
+        } finally {
+          form.elements.password.value = '';
+          submit.disabled = false;
+        }
+      });
+      find('[data-import]').addEventListener('click', () => {
+        const items = readCached(storageKey);
+        if (!isTaskList(items)) return;
+        const existing = new Set(tasks.map((task) => task.id));
+        const additions = items.filter((task) => !existing.has(task.id));
+        if (!additions.length) { showCloud('本机任务已导入。'); return; }
+        tasks.push(...additions);
+        saveTasks();
+        refresh();
+      });
+      find('[data-sync]').addEventListener('click', async () => {
+        if (dirty || saving) { await syncTasks(); return; }
+        try { await loadCloud({ user: account }); }
+        catch { showCloud('暂时无法读取云端，请重试。'); }
+      });
+      find('[data-cloud-reload]').addEventListener('click', async () => {
+        if (!window.confirm('加载云端版本并丢弃当前未同步的本机草稿？')) return;
+        try { await loadCloud({ user: account }, true); }
+        catch { showCloud('暂时无法读取云端，本机草稿仍保留。'); }
+      });
+      find('[data-logout]').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        clearTimeout(saveTimer);
+        try {
+          await syncTasks();
+          const { error } = await cloud.auth.signOut({ scope: 'local' });
+          if (error) throw error;
+          account = null;
+          cloudVersion = null;
+          conflict = false;
+          dirty = false;
+          tasks.splice(0, tasks.length, ...readTasks());
+          showCloud('本地模式 · 登录后可跨设备同步');
+          selectView('all');
+        } catch { showCloud('暂时无法退出，请重试。'); }
+        finally { button.disabled = false; }
+      });
       refresh();
+      if (cloud) cloud.auth.getSession().then(async ({ data }) => {
+        if (data.session) await loadCloud(data.session);
+      }).catch(() => showCloud('暂时无法连接云端，可登录重试。'));
     })();
   </script>
 </div>
