@@ -282,7 +282,7 @@
           <ul class="subtask-list" data-subtasks></ul>
           <div class="subtask-add"><input data-subtask-name aria-label="新子任务名称" type="text" maxlength="100" placeholder="添加子任务"><button type="button" class="button" data-add-subtask>添加</button></div>
         </section>
-        <div class="detail-section notes"><label for="wb-notes">Notes · 备注</label><textarea id="wb-notes" data-field="notes" rows="2" maxlength="1000" placeholder="补充背景、记录决策或放入资料链接"></textarea></div>
+        <div class="detail-section notes"><label for="wb-notes">Notes · 备注</label><textarea id="wb-notes" data-field="notes" rows="2" placeholder="补充背景、记录决策或放入资料链接"></textarea></div>
         <footer class="detail-tools">
           <button type="button" class="button" data-focus aria-pressed="false">加入今日推进</button>
           <button type="button" class="button remove-task" data-remove>删除任务</button>
@@ -632,7 +632,6 @@
           const notes = element('textarea');
           notes.setAttribute('aria-label', `${subtask.title}的备注内容`);
           notes.rows = 2;
-          notes.maxLength = 1000;
           notes.placeholder = '记录这个子任务的背景、确认结果或链接';
           notes.value = subtask.notes ?? '';
 
