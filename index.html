@@ -59,11 +59,15 @@
     #workbench-detail .nav-button[aria-pressed="true"] { font-weight: 650; }
     #workbench-detail .nav-count { margin-left: auto; font-variant-numeric: tabular-nums; }
     #workbench-detail .project-nav { margin: 15px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
-    #workbench-detail .project-nav-label { padding: 0 8px 4px; }
-    #workbench-detail .project-item { display: flex; align-items: stretch; min-width: 0; border-radius: 7px; }
+    #workbench-detail .project-nav-head { display: flex; justify-content: space-between; align-items: center; gap: 5px; padding: 0 3px 5px 8px; }
+    #workbench-detail .project-nav-head button { padding: 3px 6px; font-size: 12px; white-space: nowrap; }
+    #workbench-detail .project-item { display: flex; flex-wrap: wrap; align-items: stretch; min-width: 0; border-radius: 7px; }
     #workbench-detail .project-item .nav-button { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    #workbench-detail .project-handle { flex: none; padding: 0 5px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; }
+    #workbench-detail .project-handle { flex: none; min-width: 25px; padding: 0 4px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--muted); cursor: grab; touch-action: none; }
     #workbench-detail .project-handle:hover { background: var(--selected); }
+    #workbench-detail .project-order-actions { display: flex; justify-content: flex-end; gap: 4px; flex-basis: 100%; padding: 3px 0; }
+    #workbench-detail .project-order-actions button { padding: 3px 5px; font-size: 12px; }
+    #workbench-detail .project-order-actions button:disabled { opacity: .45; cursor: default; }
     #workbench-detail .project-item[data-drop="before"] { box-shadow: inset 0 2px var(--accent); }
     #workbench-detail .project-item[data-drop="after"] { box-shadow: inset 0 -2px var(--accent); }
     #workbench-detail .project-item[data-dragging] { opacity: .55; }
@@ -151,7 +155,7 @@
       #workbench-detail .sidebar { padding: 7px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
       #workbench-detail nav { display: flex; flex-wrap: wrap; }
       #workbench-detail .project-nav { margin-top: 4px; padding-top: 0; border-top: 0; }
-      #workbench-detail .project-nav-label { display: none; }
+      #workbench-detail .project-nav-head { padding-left: 0; }
       #workbench-detail .project-item[data-drop="before"] { box-shadow: inset 2px 0 var(--accent); }
       #workbench-detail .project-item[data-drop="after"] { box-shadow: inset -2px 0 var(--accent); }
       #workbench-detail .nav-count { margin-left: 0; }
@@ -187,8 +191,8 @@
         <button type="button" class="nav-button" data-view="waiting" aria-pressed="false"><span aria-hidden="true">◷</span>等待跟进 <span class="nav-count muted" data-count="waiting"></span></button>
       </nav>
       <div class="project-nav">
-        <p class="project-nav-label muted">项目</p>
-        <nav aria-label="按项目查看" data-project-nav></nav>
+        <div class="project-nav-head"><p class="muted">项目</p><button class="button" type="button" data-project-sort aria-controls="wb-project-nav" aria-expanded="false">调整顺序</button></div>
+        <nav id="wb-project-nav" aria-label="按项目查看" data-project-nav></nav>
       </div>
     </aside>
 
@@ -432,6 +436,7 @@
       const selectedStatuses = new Set();
       const projectNav = find('[data-project-nav]');
       let projectDrag = null;
+      let sortingProjects = false;
       const taskList = find('[data-task-list]');
       const subtasks = find('[data-subtasks]');
       const fields = [...root.querySelectorAll('[data-field]')];
@@ -678,7 +683,8 @@
         options(find('#wb-category-options'), allCategories);
         find('#wb-list-heading').textContent = viewLabels[view] ?? view.slice(8);
         find('[data-new-label]').textContent = view.startsWith('project:') ? '在此项目新建' : '新建任务';
-        projectNav.replaceChildren(...allProjects.map((project) => {
+        find('[data-project-sort]').hidden = allProjects.length < 2;
+        projectNav.replaceChildren(...allProjects.map((project, index) => {
           const row = element('div', '', 'project-item');
           row.dataset.project = project;
           const button = element('button', project, 'nav-button');
@@ -688,6 +694,19 @@
           handle.type = 'button';
           handle.setAttribute('aria-label', `调整项目顺序：${project}。可以拖动或使用方向键。`);
           row.append(button, handle);
+          if (sortingProjects) {
+            const actions = element('div', '', 'project-order-actions');
+            [-1, 1].forEach((direction) => {
+              const label = direction < 0 ? '上移' : '下移';
+              const step = element('button', label, 'button');
+              step.type = 'button';
+              step.dataset.move = String(direction);
+              step.disabled = !allProjects[index + direction];
+              step.setAttribute('aria-label', `${label}项目：${project}`);
+              actions.append(step);
+            });
+            row.append(actions);
+          }
           return row;
         }));
         root.querySelectorAll('[data-view]').forEach((button) => {
@@ -718,6 +737,23 @@
         saveTasks();
         refresh();
       }
+
+      find('[data-project-sort]').addEventListener('click', (event) => {
+        sortingProjects = !sortingProjects;
+        event.currentTarget.setAttribute('aria-expanded', String(sortingProjects));
+        event.currentTarget.textContent = sortingProjects ? '完成排序' : '调整顺序';
+        refresh();
+      });
+      projectNav.addEventListener('click', (event) => {
+        const step = event.target.closest('[data-move]');
+        if (!step) return;
+        const source = step.closest('[data-project]').dataset.project;
+        const direction = Number(step.dataset.move);
+        const names = orderedProjects();
+        moveProject(source, names[names.indexOf(source) + direction], direction > 0);
+        const row = [...projectNav.children].find((item) => item.dataset.project === source);
+        (row?.querySelector(`[data-move="${direction}"]:enabled`) ?? row?.querySelector('.project-handle'))?.focus();
+      });
 
       projectNav.addEventListener('pointerdown', (event) => {
         const handle = event.target.closest('.project-handle');
