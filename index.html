@@ -228,7 +228,7 @@
       const root = document.getElementById('workbench-detail');
       const find = (selector) => root.querySelector(selector);
       const categories = ['交付物', '依赖跟进', '研究', '评审', '行政'];
-      const statuses = ['待开始', '进行中', '等待中', '待评审', '已完成'];
+      const statuses = ['待开始', '进行中', '等待中', '暂停', '待评审', '待验证', '已完成'];
       const viewLabels = { all: '全部任务', today: '今日推进', waiting: '等待跟进' };
       const storageKey = 'personal-project-workspace-v1';
       function localDate(offset = 0) {
