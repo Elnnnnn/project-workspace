@@ -100,8 +100,8 @@
     #workbench-detail .metadata label { display: grid; gap: 3px; min-width: 0; }
     #workbench-detail .metadata :is(select, input) { width: 100%; }
     #workbench-detail .next { margin-top: 14px; padding: 10px 11px; background: var(--selected); border-radius: 7px; }
-    #workbench-detail .next label { display: grid; gap: 5px; color: var(--accent); font-weight: 650; }
-    #workbench-detail #wb-next { width: 100%; font-weight: 400; }
+    #workbench-detail .next h3 { color: var(--accent); }
+    #workbench-detail #wb-next { display: block; margin-top: 4px; overflow-wrap: anywhere; }
     #workbench-detail .detail-section { margin-top: 15px; }
     #workbench-detail .section-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; margin-bottom: 5px; }
     #workbench-detail h3 { font-size: 14px; font-weight: 650; }
@@ -109,6 +109,9 @@
     #workbench-detail .subtask-list li { border-bottom: 1px solid var(--border); }
     #workbench-detail .subtask-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; }
     #workbench-detail .subtask-list label { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 5px 1px; overflow-wrap: anywhere; }
+    #workbench-detail .subtask-actions { display: flex; align-items: center; gap: 3px; flex: none; }
+    #workbench-detail .subtask-next { padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--accent); font-size: 12px; }
+    #workbench-detail .subtask-next[aria-pressed="true"] { background: var(--selected); border-color: transparent; }
     #workbench-detail .subtask-note-toggle { flex: none; padding: 3px 7px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; }
     #workbench-detail .subtask-note-toggle:is(:hover, [aria-expanded="true"]) { background: var(--canvas); border-color: var(--border); }
     #workbench-detail .subtask-note-toggle[data-has-note="true"] { color: var(--accent); }
@@ -153,7 +156,7 @@
     <div class="cloud-actions">
       <button type="button" class="button" data-login>登录同步</button>
       <button type="button" class="button" data-logout hidden>退出登录</button>
-      <button type="button" class="button primary" data-new><span aria-hidden="true">+</span>新建任务</button>
+      <button type="button" class="button primary" data-new><span aria-hidden="true">+</span><span data-new-label>新建任务</span></button>
     </div>
   </header>
   <div class="cloud-status">
@@ -198,7 +201,7 @@
       </section>
 
       <section class="detail" aria-label="任务详情" data-detail>
-        <header class="detail-head"><p class="muted" data-breadcrumb></p><h2><input id="wb-title" data-field="title" aria-label="任务名称" type="text" maxlength="100" required></h2></header>
+        <header class="detail-head"><p class="muted" data-breadcrumb></p><h2><input id="wb-title" data-field="title" aria-label="任务名称" type="text" maxlength="100" required></h2><p class="muted" data-new-filter-note hidden>新任务已加入项目，当前筛选未包含它。</p></header>
         <div class="metadata">
           <label><span class="muted">项目</span><input data-field="project" type="text" list="wb-project-options" maxlength="60"><datalist id="wb-project-options"></datalist></label>
           <label><span class="muted">Category · 分类</span><input data-field="category" type="text" list="wb-category-options" maxlength="60"><datalist id="wb-category-options"></datalist></label>
@@ -209,7 +212,7 @@
           <label><span class="muted">等待谁</span><input data-field="waitingOn" type="text" maxlength="60"></label>
           <label><span class="muted">跟进日</span><input data-field="followUp" type="date"></label>
         </div>
-        <div class="next"><label for="wb-next">Next step · 下一步行动<input id="wb-next" data-field="next" type="text" maxlength="160" placeholder="例如：请技术负责人确认环境就绪时间"></label></div>
+        <section class="next" aria-labelledby="wb-next-label"><h3 id="wb-next-label">Next step · 下一步行动</h3><output id="wb-next" aria-live="polite"></output></section>
         <section class="detail-section" aria-labelledby="wb-subtask-heading">
           <div class="section-head"><h3 id="wb-subtask-heading">Subtasks · 子任务</h3><span class="muted" data-progress aria-live="polite"></span></div>
           <ul class="subtask-list" data-subtasks></ul>
@@ -228,6 +231,7 @@
   <dialog aria-labelledby="wb-new-heading">
     <h3 id="wb-new-heading">新建任务</h3>
     <label>任务名称<input type="text" data-task-name maxlength="100" required></label>
+    <label>所属项目<input type="text" data-new-project list="wb-project-options" maxlength="60" required></label>
     <div class="dialog-buttons"><button type="button" class="button" data-cancel>取消</button><button type="button" class="button primary" data-create>创建</button></div>
   </dialog>
 
@@ -250,6 +254,7 @@
       const statuses = ['待开始', '进行中', '等待中', '暂停', '待评审', '待验证', '已完成'];
       const viewLabels = { all: '全部任务', today: '今日推进', waiting: '等待跟进' };
       const storageKey = 'personal-project-workspace-v1';
+      const statusPreferenceKey = `${storageKey}:status-filter`;
       function localDate(offset = 0) {
         const date = new Date();
         date.setDate(date.getDate() + offset);
@@ -391,11 +396,13 @@
       const projectScope = (project) => `project:${project}`;
       let view = 'all';
       let selectedId = tasks[0]?.id;
+      let editingNewTask = false;
       const dialog = find('dialog');
       const loginDialog = find('[data-login-dialog]');
       const categoryFilter = find('[data-category-filter]');
       const statusFilter = find('[data-status-filter]');
-      const selectedStatuses = new Set();
+      const savedStatuses = readCached(statusPreferenceKey);
+      const selectedStatuses = new Set(Array.isArray(savedStatuses) ? savedStatuses.filter((status) => statuses.includes(status)) : []);
       const taskList = find('[data-task-list]');
       const subtasks = find('[data-subtasks]');
       const fields = [...root.querySelectorAll('[data-field]')];
@@ -427,7 +434,10 @@
         const visible = tasks.filter((task) => inView(task, view)
           && (!categoryFilter.value || task.category === categoryFilter.value)
           && (!selectedStatuses.size || selectedStatuses.size === statuses.length || selectedStatuses.has(task.status)));
-        if (!visible.some((task) => task.id === selectedId)) selectedId = visible[0]?.id;
+        const selectionIsVisible = visible.some((task) => task.id === selectedId);
+        const keepNewTask = editingNewTask && currentTask() && inView(currentTask(), view);
+        if (!selectionIsVisible && !keepNewTask) selectedId = visible[0]?.id;
+        find('[data-new-filter-note]').hidden = selectionIsVisible || !keepNewTask;
         find('[data-results]').textContent = `${visible.length} 项`;
         find('[data-empty]').hidden = visible.length > 0;
         root.querySelectorAll('[data-count]').forEach((count) => {
@@ -457,7 +467,32 @@
         }));
       }
 
+      function prepareNextStep(task) {
+        if (Object.hasOwn(task, 'nextSubtaskIndex')) return;
+        const legacy = typeof task.next === 'string' ? task.next.trim() : '';
+        task.nextSubtaskIndex = null;
+        if (!legacy || legacy === task.title) return;
+        const match = task.subtasks.findIndex((subtask) => subtask.title.trim() === legacy);
+        if (match >= 0) { task.nextSubtaskIndex = match; return; }
+        task.nextSubtaskIndex = task.subtasks.length;
+        task.subtasks.push({ title: legacy, done: task.status === '已完成' });
+      }
+
+      function renderNextStep(task) {
+        const selected = task.subtasks[task.nextSubtaskIndex];
+        const index = selected && !selected.done ? task.nextSubtaskIndex : task.subtasks.findIndex((subtask) => !subtask.done);
+        task.next = task.subtasks[index]?.title ?? task.title;
+        find('#wb-next').textContent = task.next;
+        subtasks.querySelectorAll('[data-subtask-next]').forEach((button, buttonIndex) => {
+          const active = buttonIndex === index;
+          button.hidden = task.subtasks[buttonIndex].done;
+          button.setAttribute('aria-pressed', String(active));
+          button.textContent = active ? '下一步' : '设为下一步';
+        });
+      }
+
       function renderSubtasks(task) {
+        prepareNextStep(task);
         const done = task.subtasks.filter((subtask) => subtask.done).length;
         find('[data-progress]').textContent = `${done} / ${task.subtasks.length} 完成`;
         subtasks.replaceChildren(...task.subtasks.map((subtask, index) => {
@@ -469,11 +504,23 @@
           checkbox.checked = subtask.done;
           checkbox.addEventListener('change', () => {
             subtask.done = checkbox.checked;
+            renderNextStep(task);
             saveTasks();
             const count = task.subtasks.filter((item) => item.done).length;
             find('[data-progress]').textContent = `${count} / ${task.subtasks.length} 完成`;
           });
           label.append(checkbox, element('span', subtask.title));
+
+          const actions = element('div', '', 'subtask-actions');
+          const nextButton = element('button', '设为下一步', 'subtask-next');
+          nextButton.type = 'button';
+          nextButton.dataset.subtaskNext = '';
+          nextButton.setAttribute('aria-label', `设为下一步：${subtask.title}`);
+          nextButton.addEventListener('click', () => {
+            task.nextSubtaskIndex = index;
+            renderNextStep(task);
+            saveTasks();
+          });
 
           const noteToggle = element('button', '备注', 'subtask-note-toggle');
           noteToggle.type = 'button';
@@ -504,11 +551,13 @@
             updateNoteState();
           });
           updateNoteState();
-          line.append(label, noteToggle);
+          actions.append(nextButton, noteToggle);
+          line.append(label, actions);
           notePanel.append(notes);
           row.append(line, notePanel);
           return row;
         }));
+        renderNextStep(task);
       }
 
       function renderDetail() {
@@ -536,6 +585,7 @@
         options(find('#wb-project-options'), allProjects);
         options(find('#wb-category-options'), allCategories);
         find('#wb-list-heading').textContent = viewLabels[view] ?? view.slice(8);
+        find('[data-new-label]').textContent = view.startsWith('project:') ? '在此项目新建' : '新建任务';
         find('[data-project-nav]').replaceChildren(...allProjects.map((project) => {
           const button = element('button', project, 'nav-button');
           button.type = 'button';
@@ -549,10 +599,10 @@
         renderDetail();
       }
 
-      function selectView(scope) {
+      function selectView(scope, editNew = false) {
         view = scope;
+        editingNewTask = editNew;
         categoryFilter.value = '';
-        setAllStatuses(false);
         statusFilter.open = false;
         refresh();
       }
@@ -563,8 +613,8 @@
         if (!title) { input.focus(); return; }
         const task = currentTask();
         task.subtasks.push({ title, done: false });
-        saveTasks();
         renderSubtasks(task);
+        saveTasks();
         input.value = '';
         input.focus();
       }
@@ -573,14 +623,16 @@
         const input = find('[data-task-name]');
         const title = input.value.trim();
         if (!title) { input.value = ''; input.reportValidity(); return; }
+        const projectInput = find('[data-new-project]');
+        const project = projectInput.value.trim();
+        if (!project) { projectInput.value = ''; projectInput.reportValidity(); return; }
         selectedId = globalThis.crypto.randomUUID?.() ?? `task-${Date.now()}`;
-        const project = view.startsWith('project:') ? view.slice(8) : '个人待办';
-        tasks.unshift({ id: selectedId, project, title, category: '交付与验证', status: '待开始', subtasks: [] });
+        tasks.unshift({ id: selectedId, project, title, category: '交付与验证', status: '待开始', subtasks: [], nextSubtaskIndex: null });
         saveTasks();
         dialog.close();
         input.value = '';
-        selectView('all');
-        find('#wb-next').focus();
+        selectView(projectScope(project), true);
+        find('#wb-title').focus();
       }
 
       function updateStatusLabel() {
@@ -593,24 +645,32 @@
         selectedStatuses.clear();
         if (checked) statuses.forEach((status) => selectedStatuses.add(status));
         statusFilter.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = checked; });
+        applyStatusSelection();
+      }
+
+      function applyStatusSelection() {
+        editingNewTask = false;
+        writeCached(statusPreferenceKey, [...selectedStatuses]);
         updateStatusLabel();
+        refresh();
       }
 
       statuses.forEach((status) => {
         const label = element('label');
         const checkbox = element('input');
         checkbox.type = 'checkbox';
+        checkbox.checked = selectedStatuses.has(status);
         checkbox.addEventListener('change', () => {
           if (checkbox.checked) selectedStatuses.add(status);
           else selectedStatuses.delete(status);
-          updateStatusLabel();
-          refresh();
+          applyStatusSelection();
         });
         label.append(checkbox, element('span', status));
         find('[data-status-options]').append(label);
       });
-      find('[data-status-all]').addEventListener('click', () => { setAllStatuses(true); refresh(); });
-      find('[data-status-clear]').addEventListener('click', () => { setAllStatuses(false); refresh(); });
+      updateStatusLabel();
+      find('[data-status-all]').addEventListener('click', () => { setAllStatuses(true); });
+      find('[data-status-clear]').addEventListener('click', () => { setAllStatuses(false); });
       document.addEventListener('click', (event) => {
         if (!statusFilter.contains(event.target)) statusFilter.open = false;
       });
@@ -626,11 +686,13 @@
         const button = event.target.closest('[data-view]');
         if (button) selectView(button.dataset.view);
       });
-      categoryFilter.addEventListener('change', refresh);
+      categoryFilter.addEventListener('change', () => { editingNewTask = false; refresh(); });
 
       taskList.addEventListener('click', (event) => {
         const button = event.target.closest('[data-task-id]');
         if (!button) return;
+        editingNewTask = false;
+        find('[data-new-filter-note]').hidden = true;
         selectedId = button.dataset.taskId;
         taskList.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
         renderDetail();
@@ -639,7 +701,7 @@
 
       fields.forEach((field) => {
         const key = field.dataset.field;
-        if (key === 'notes' || key === 'next' || key === 'waitingOn') {
+        if (key === 'notes' || key === 'waitingOn') {
           field.addEventListener('input', () => {
             currentTask()[key] = field.value;
             saveTasks();
@@ -676,11 +738,17 @@
       find('[data-subtask-name]').addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.isComposing) addSubtask();
       });
-      find('[data-new]').addEventListener('click', () => dialog.showModal());
+      find('[data-new]').addEventListener('click', () => {
+        find('[data-new-project]').value = view.startsWith('project:') ? view.slice(8) : '个人待办';
+        dialog.showModal();
+      });
       find('[data-cancel]').addEventListener('click', () => dialog.close());
       find('[data-create]').addEventListener('click', createTask);
-      find('[data-task-name]').addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && !event.isComposing) createTask();
+      dialog.addEventListener('keydown', (event) => {
+        if (event.target.matches('input') && event.key === 'Enter' && !event.isComposing) {
+          event.preventDefault();
+          createTask();
+        }
       });
 
       find('[data-login]').addEventListener('click', () => {
