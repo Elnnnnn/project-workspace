@@ -72,7 +72,8 @@
     #workbench-detail .status-popover { position: absolute; inset: calc(100% + 4px) 0 auto auto; z-index: 2; min-width: max(100%, 128px); padding: 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
     #workbench-detail .status-popover label { display: flex; align-items: center; gap: 7px; padding: 5px; }
     #workbench-detail .status-popover label:hover { background: var(--selected); border-radius: 4px; }
-    #workbench-detail .status-popover button { width: 100%; margin-top: 4px; font-size: 12px; }
+    #workbench-detail .status-actions { display: flex; gap: 5px; margin-top: 4px; }
+    #workbench-detail .status-actions button { flex: 1; padding-inline: 5px; white-space: nowrap; font-size: 12px; }
     #workbench-detail .list { padding: 0; list-style: none; }
     #workbench-detail .list li { border-bottom: 1px solid var(--border); }
     #workbench-detail .task-button { display: grid; gap: 4px; position: relative; text-align: left; padding: 11px 14px; width: 100%; border: 0; background: transparent; }
@@ -185,7 +186,10 @@
             <summary data-status-label>全部状态</summary>
             <div class="status-popover" role="group" aria-label="按状态筛选，可多选">
               <div data-status-options></div>
-              <button type="button" class="button" data-status-clear>清空选择</button>
+              <div class="status-actions">
+                <button type="button" class="button" data-status-all>全选</button>
+                <button type="button" class="button" data-status-clear>清空选择</button>
+              </div>
             </div>
           </details>
         </div>
@@ -422,7 +426,7 @@
       function renderList() {
         const visible = tasks.filter((task) => inView(task, view)
           && (!categoryFilter.value || task.category === categoryFilter.value)
-          && (!selectedStatuses.size || selectedStatuses.has(task.status)));
+          && (!selectedStatuses.size || selectedStatuses.size === statuses.length || selectedStatuses.has(task.status)));
         if (!visible.some((task) => task.id === selectedId)) selectedId = visible[0]?.id;
         find('[data-results]').textContent = `${visible.length} 项`;
         find('[data-empty]').hidden = visible.length > 0;
@@ -548,7 +552,7 @@
       function selectView(scope) {
         view = scope;
         categoryFilter.value = '';
-        clearStatuses();
+        setAllStatuses(false);
         statusFilter.open = false;
         refresh();
       }
@@ -580,13 +584,15 @@
       }
 
       function updateStatusLabel() {
-        find('[data-status-label]').textContent = selectedStatuses.size === 1 ? [...selectedStatuses][0]
-          : selectedStatuses.size ? `状态 · 已选 ${selectedStatuses.size} 项` : '全部状态';
+        const count = selectedStatuses.size;
+        find('[data-status-label]').textContent = count === 0 || count === statuses.length ? '全部状态'
+          : count === 1 ? [...selectedStatuses][0] : `状态 · 已选 ${count} 项`;
       }
 
-      function clearStatuses() {
+      function setAllStatuses(checked) {
         selectedStatuses.clear();
-        statusFilter.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = false; });
+        if (checked) statuses.forEach((status) => selectedStatuses.add(status));
+        statusFilter.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = checked; });
         updateStatusLabel();
       }
 
@@ -603,7 +609,8 @@
         label.append(checkbox, element('span', status));
         find('[data-status-options]').append(label);
       });
-      find('[data-status-clear]').addEventListener('click', () => { clearStatuses(); refresh(); });
+      find('[data-status-all]').addEventListener('click', () => { setAllStatuses(true); refresh(); });
+      find('[data-status-clear]').addEventListener('click', () => { setAllStatuses(false); refresh(); });
       document.addEventListener('click', (event) => {
         if (!statusFilter.contains(event.target)) statusFilter.open = false;
       });
