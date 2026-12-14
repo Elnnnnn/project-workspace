@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>项目工作台</title>
+  <style>
+    :root { color-scheme: light dark; background: light-dark(#eeefe8, #151815); }
+    body { margin: 0; padding: clamp(0px, 2vw, 28px); }
+    #workbench-detail { max-width: 1440px; margin: 0 auto; }
+  </style>
+</head>
+<body>
+<div id="workbench-detail" lang="zh-CN">
+  <style>
+    #workbench-detail {
+      color-scheme: light dark;
+      --surface: light-dark(#fffefa, #232722);
+      --canvas: light-dark(#f8f8f3, #1b1f1c);
+      --border: light-dark(#e1e5db, #3f473e);
+      --text: light-dark(#212b23, #ecf0e8);
+      --muted: light-dark(#586458, #b0bcb0);
+      --accent: light-dark(#286153, #a9d7c3);
+      --on-accent: light-dark(#fff, #182921);
+      --selected: light-dark(#e6efe7, #30443a);
+      --amber: light-dark(#82501f, #edc697);
+      --amber-bg: light-dark(#f6ecdc, #493b2a);
+      --blue: light-dark(#3b567b, #bdcef0);
+      --blue-bg: light-dark(#e9eef7, #343e57);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface);
+      color: var(--text);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    #workbench-detail * { box-sizing: border-box; }
+    #workbench-detail [hidden] { display: none !important; }
+    #workbench-detail :is(h1, h2, h3, p, ul) { margin: 0; }
+    #workbench-detail :is(button, input, select, textarea) { font: inherit; color: inherit; }
+    #workbench-detail button { cursor: pointer; }
+    #workbench-detail :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #workbench-detail :is(i, svg) { flex: none; }
+    #workbench-detail .muted { color: var(--muted); font-size: 12px; }
+    #workbench-detail .bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; min-height: 61px; padding: 11px 104px 11px 17px; border-bottom: 1px solid var(--border); }
+    #workbench-detail .brand { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 700; }
+    #workbench-detail .brand-mark { display: grid; place-items: center; width: 28px; height: 28px; color: var(--on-accent); background: var(--accent); border-radius: 8px; }
+    #workbench-detail .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); }
+    #workbench-detail .primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    #workbench-detail .layout { display: grid; grid-template-columns: 144px minmax(0, 1fr); }
+    #workbench-detail .sidebar { padding: 15px 9px; background: var(--canvas); border-right: 1px solid var(--border); }
+    #workbench-detail nav { display: grid; gap: 4px; }
+    #workbench-detail .nav-button { display: flex; align-items: center; gap: 7px; text-align: left; padding: 8px; border-radius: 7px; border: 0; background: transparent; font-size: 13px; }
+    #workbench-detail .nav-button:hover, #workbench-detail .nav-button[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
+    #workbench-detail .nav-button[aria-pressed="true"] { font-weight: 650; }
+    #workbench-detail .nav-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+    #workbench-detail .project-nav { margin: 15px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+    #workbench-detail .project-nav-label { padding: 0 8px 4px; }
+    #workbench-detail .split { display: grid; grid-template-columns: minmax(222px, .86fr) minmax(0, 1.42fr); min-height: 615px; }
+    #workbench-detail .list-pane { min-width: 0; border-right: 1px solid var(--border); }
+    #workbench-detail .list-heading { padding: 17px 15px 11px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    #workbench-detail .list-heading h1 { font-size: 20px; letter-spacing: -.025em; line-height: 1.2; }
+    #workbench-detail .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 0 15px 12px; border-bottom: 1px solid var(--border); }
+    #workbench-detail select, #workbench-detail input:not([type="checkbox"]), #workbench-detail textarea { min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 6px 8px; }
+    #workbench-detail .filters select { width: 100%; font-size: 12px; }
+    #workbench-detail .list { padding: 0; list-style: none; }
+    #workbench-detail .list li { border-bottom: 1px solid var(--border); }
+    #workbench-detail .task-button { display: grid; gap: 4px; position: relative; text-align: left; padding: 11px 14px; width: 100%; border: 0; background: transparent; }
+    #workbench-detail .task-button:focus-visible { outline-offset: -2px; }
+    #workbench-detail .task-button[aria-pressed="true"], #workbench-detail .task-button:hover { background: var(--selected); }
+    #workbench-detail .task-button[aria-pressed="true"]::before { content: ""; width: 3px; position: absolute; inset: 0 auto 0 0; background: var(--accent); }
+    #workbench-detail .task-name { font-weight: 650; overflow-wrap: anywhere; }
+    #workbench-detail .task-subline, #workbench-detail .task-footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    #workbench-detail .task-footer { margin-top: 2px; }
+    #workbench-detail .task-deadline { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    #workbench-detail .chip { display: inline-block; padding: 1px 6px; border-radius: 5px; background: var(--canvas); color: var(--muted); font-size: 12px; }
+    #workbench-detail .chip[data-status="进行中"], #workbench-detail .chip[data-status="已完成"] { background: var(--selected); color: var(--accent); }
+    #workbench-detail .chip[data-status="等待中"] { background: var(--amber-bg); color: var(--amber); }
+    #workbench-detail .chip[data-status="待评审"] { background: var(--blue-bg); color: var(--blue); }
+    #workbench-detail .detail { padding: 17px 20px 20px; min-width: 0; }
+    #workbench-detail .detail-head { margin-bottom: 13px; }
+    #workbench-detail .detail-head h2 { margin-top: 4px; font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -.025em; overflow-wrap: anywhere; }
+    #workbench-detail #wb-title { display: block; width: 100%; font: inherit; }
+    #workbench-detail .detail-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 10px; }
+    #workbench-detail .detail-tools button { font-size: 12px; }
+    #workbench-detail [data-focus][aria-pressed="true"] { background: var(--selected); color: var(--accent); }
+    #workbench-detail .remove-task { color: var(--amber); }
+    #workbench-detail .metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 11px; }
+    #workbench-detail .metadata label { display: grid; gap: 3px; min-width: 0; }
+    #workbench-detail .metadata :is(select, input) { width: 100%; }
+    #workbench-detail .next { margin-top: 14px; padding: 10px 11px; background: var(--selected); border-radius: 7px; }
+    #workbench-detail .next label { display: grid; gap: 5px; color: var(--accent); font-weight: 650; }
+    #workbench-detail #wb-next { width: 100%; font-weight: 400; }
+    #workbench-detail .detail-section { margin-top: 15px; }
+    #workbench-detail .section-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; margin-bottom: 5px; }
+    #workbench-detail h3 { font-size: 14px; font-weight: 650; }
+    #workbench-detail .subtask-list { list-style: none; padding: 0; }
+    #workbench-detail .subtask-list li { border-bottom: 1px solid var(--border); }
+    #workbench-detail .subtask-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; }
+    #workbench-detail .subtask-list label { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 5px 1px; overflow-wrap: anywhere; }
+    #workbench-detail .subtask-note-toggle { flex: none; padding: 3px 7px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; }
+    #workbench-detail .subtask-note-toggle:is(:hover, [aria-expanded="true"]) { background: var(--canvas); border-color: var(--border); }
+    #workbench-detail .subtask-note-toggle[data-has-note="true"] { color: var(--accent); }
+    #workbench-detail .subtask-note { padding: 1px 0 7px 22px; }
+    #workbench-detail .subtask-note textarea { display: block; width: 100%; min-height: 50px; resize: vertical; background: var(--canvas); font-size: 12px; }
+    #workbench-detail input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 14px; height: 14px; align-self: center; flex: none; }
+    #workbench-detail input[type="checkbox"]:checked + span { text-decoration: line-through; color: var(--muted); }
+    #workbench-detail .subtask-add { display: flex; gap: 6px; margin-top: 7px; }
+    #workbench-detail .subtask-add input { width: 100%; }
+    #workbench-detail .notes label { display: block; font-weight: 650; margin-bottom: 5px; }
+    #workbench-detail .notes textarea { width: 100%; min-height: 63px; resize: vertical; display: block; }
+    #workbench-detail .wait-fields { margin-top: 8px; }
+    #workbench-detail .empty { padding: 16px 15px; }
+    #workbench-detail dialog { width: min(360px, calc(100% - 24px)); border: 1px solid var(--border); border-radius: 9px; padding: 16px; background: var(--surface); color: var(--text); }
+    #workbench-detail dialog::backdrop { background: rgb(0 0 0 / .4); }
+    #workbench-detail dialog label { display: grid; gap: 4px; margin: 12px 0; }
+    #workbench-detail .dialog-buttons { display: flex; justify-content: flex-end; gap: 7px; }
+    @media (max-width: 850px) {
+      #workbench-detail .layout { grid-template-columns: 114px minmax(0, 1fr); }
+      #workbench-detail .sidebar { padding-inline: 5px; }
+      #workbench-detail .split { grid-template-columns: minmax(206px, .85fr) minmax(0, 1.3fr); }
+      #workbench-detail .detail { padding-inline: 13px; }
+    }
+    @media (max-width: 690px) {
+      #workbench-detail .bar { padding-right: 14px; }
+      #workbench-detail .layout { grid-template-columns: minmax(0, 1fr); }
+      #workbench-detail .sidebar { padding: 7px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
+      #workbench-detail nav { display: flex; flex-wrap: wrap; }
+      #workbench-detail .project-nav { margin-top: 4px; padding-top: 0; border-top: 0; }
+      #workbench-detail .project-nav-label { display: none; }
+      #workbench-detail .nav-count { margin-left: 0; }
+    }
+    @media (max-width: 525px) {
+      #workbench-detail .split { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+      #workbench-detail .list-pane { border-right: 0; }
+      #workbench-detail .detail { border-top: 1px solid var(--border); }
+    }
+  </style>
+
+  <header class="bar">
+    <div class="brand"><span class="brand-mark"><span aria-hidden="true">▤</span></span>项目工作台</div>
+    <button type="button" class="button primary" data-new><span aria-hidden="true">+</span>新建任务</button>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav aria-label="任务视图" data-views>
+        <button type="button" class="nav-button" data-view="all" aria-pressed="true"><span aria-hidden="true">≡</span>全部任务 <span class="nav-count muted" data-count="all"></span></button>
+        <button type="button" class="nav-button" data-view="today" aria-pressed="false"><span aria-hidden="true">☼</span>今日推进 <span class="nav-count muted" data-count="today"></span></button>
+        <button type="button" class="nav-button" data-view="waiting" aria-pressed="false"><span aria-hidden="true">◷</span>等待跟进 <span class="nav-count muted" data-count="waiting"></span></button>
+      </nav>
+      <div class="project-nav">
+        <p class="project-nav-label muted">项目</p>
+        <nav aria-label="按项目查看" data-project-nav></nav>
+      </div>
+    </aside>
+
+    <main class="split">
+      <section class="list-pane" aria-labelledby="wb-list-heading">
+        <header class="list-heading"><h1 id="wb-list-heading">全部任务</h1><span class="muted" data-results aria-live="polite"></span></header>
+        <div class="filters"><select data-category-filter aria-label="按分类筛选"></select><select data-status-filter aria-label="按状态筛选"></select></div>
+        <ul class="list" data-task-list></ul>
+        <p class="muted empty" data-empty hidden>当前筛选下没有任务。</p>
+      </section>
+
+      <section class="detail" aria-label="任务详情" data-detail>
+        <header class="detail-head"><p class="muted" data-breadcrumb></p><h2><input id="wb-title" data-field="title" aria-label="任务名称" type="text" maxlength="100" required></h2></header>
+        <div class="metadata">
+          <label><span class="muted">项目</span><input data-field="project" type="text" list="wb-project-options" maxlength="60"><datalist id="wb-project-options"></datalist></label>
+          <label><span class="muted">Category · 分类</span><input data-field="category" type="text" list="wb-category-options" maxlength="60"><datalist id="wb-category-options"></datalist></label>
+          <label><span class="muted">Status · 状态</span><select data-field="status"></select></label>
+          <label><span class="muted">DDL · 截止日期</span><input data-field="due" type="date"></label>
+        </div>
+        <div class="metadata wait-fields" data-wait-fields hidden>
+          <label><span class="muted">等待谁</span><input data-field="waitingOn" type="text" maxlength="60"></label>
+          <label><span class="muted">跟进日</span><input data-field="followUp" type="date"></label>
+        </div>
+        <div class="next"><label for="wb-next">Next step · 下一步行动<input id="wb-next" data-field="next" type="text" maxlength="160" placeholder="例如：请技术负责人确认环境就绪时间"></label></div>
+        <section class="detail-section" aria-labelledby="wb-subtask-heading">
+          <div class="section-head"><h3 id="wb-subtask-heading">Subtasks · 子任务</h3><span class="muted" data-progress aria-live="polite"></span></div>
+          <ul class="subtask-list" data-subtasks></ul>
+          <div class="subtask-add"><input data-subtask-name aria-label="新子任务名称" type="text" maxlength="100" placeholder="添加子任务"><button type="button" class="button" data-add-subtask>添加</button></div>
+        </section>
+        <div class="detail-section notes"><label for="wb-notes">Notes · 备注</label><textarea id="wb-notes" data-field="notes" rows="2" maxlength="1000" placeholder="补充背景、记录决策或放入资料链接"></textarea></div>
+        <footer class="detail-tools">
+          <button type="button" class="button" data-focus aria-pressed="false">加入今日推进</button>
+          <button type="button" class="button remove-task" data-remove>删除任务</button>
+        </footer>
+        <p class="muted" data-storage-message role="status" hidden>当前浏览器无法写入存储。更改仅在本页保留。</p>
+      </section>
+    </main>
+  </div>
+
+  <dialog aria-labelledby="wb-new-heading">
+    <h3 id="wb-new-heading">新建任务</h3>
+    <label>任务名称<input type="text" data-task-name maxlength="100" required></label>
+    <div class="dialog-buttons"><button type="button" class="button" data-cancel>取消</button><button type="button" class="button primary" data-create>创建</button></div>
+  </dialog>
+
+  <script>
+    (() => {
+      const root = document.getElementById('workbench-detail');
+      const find = (selector) => root.querySelector(selector);
+      const categories = ['交付物', '依赖跟进', '研究', '评审', '行政'];
+      const statuses = ['待开始', '进行中', '等待中', '待评审', '已完成'];
+      const viewLabels = { all: '全部任务', today: '今日推进', waiting: '等待跟进' };
+      const storageKey = 'personal-project-workspace-v1';
+      function localDate(offset = 0) {
+        const date = new Date();
+        date.setDate(date.getDate() + offset);
+        const part = (number) => String(number).padStart(2, '0');
+        return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
+      }
+      const sampleTasks = [
+        { id: 'pilot', title: '完成试点交付计划', project: '产品改版', stream: '试点安排', category: '交付物', status: '进行中', due: localDate(4), focusDate: localDate(),
+          next: '发依赖清单给技术负责人，确认各项就绪日期', notes: '明确试点覆盖范围、验收标准以及需要提前协调的团队。',
+          subtasks: [
+            { title: '整理会议决策和未决事项', done: true },
+            { title: '梳理设计和开发依赖', done: true },
+            { title: '核对依赖和负责人', done: false, notes: '优先确认测试环境和验收人。把各项就绪日期补进依赖清单。', notesOpen: true },
+            { title: '更新试点里程碑和交付时间', done: false }
+          ] },
+        { id: 'environment', title: '确认测试环境就绪时间', project: '产品改版', stream: '试点安排', category: '依赖跟进', status: '等待中', due: localDate(3), waitingOn: '技术团队', followUp: localDate(),
+          next: '请技术团队更新环境准备进展', notes: '环境确认后再安排验收测试。',
+          subtasks: [{ title: '发出环境与权限确认清单', done: true }, { title: '记录预计就绪日期', done: false }] },
+        { id: 'topics', title: '定稿本期简报选题', project: '行业简报', category: '研究', status: '进行中', due: localDate(1), focusDate: localDate(),
+          next: '核验候选新闻的官方来源和发布日期', notes: '每条候选补一条企业影响或业务启发。',
+          subtasks: [{ title: '收集本期候选新闻', done: true }, { title: '核验原始来源', done: false }, { title: '确认最终选题', done: false }] },
+        { id: 'review', title: '补齐方案评审要点', project: '内部方案', category: '评审', status: '待评审', due: localDate(2), focusDate: localDate(),
+          next: '汇总评审需要决定的三项问题', notes: '记录决策人和评审后要更新的内容。',
+          subtasks: [{ title: '整理评审材料', done: true }, { title: '确认议题和决策人', done: false }] },
+        { id: 'research', title: '汇总下一阶段优先需求', project: '产品改版', stream: '需求调研', category: '交付物', status: '待开始', due: localDate(7),
+          next: '收集团队的使用场景和当前卡点', notes: '每个场景至少写清目标用户、现有流程和预期结果。',
+          subtasks: [{ title: '收集各工作流的场景', done: false }, { title: '核对复用能力及缺口', done: false }] },
+        { id: 'personal', title: '整理本周会议安排', project: '个人待办', category: '行政', status: '待开始', due: localDate(3),
+          next: '集中确认仍未敲定的会议时间', notes: '', subtasks: [] }
+      ];
+
+      function readTasks() {
+        try {
+          const saved = localStorage.getItem(storageKey);
+          const items = saved ? JSON.parse(saved) : null;
+          if (Array.isArray(items) && items.every((task) => task?.id && Array.isArray(task.subtasks))) return items;
+        } catch {
+          find('[data-storage-message]').hidden = false;
+        }
+        return sampleTasks;
+      }
+
+      function saveTasks() {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(tasks));
+        } catch {
+          find('[data-storage-message]').hidden = false;
+        }
+      }
+
+      const tasks = readTasks();
+      const projectScope = (project) => `project:${project}`;
+      let view = 'all';
+      let selectedId = tasks[0]?.id;
+      const dialog = find('dialog');
+      const categoryFilter = find('[data-category-filter]');
+      const statusFilter = find('[data-status-filter]');
+      const taskList = find('[data-task-list]');
+      const subtasks = find('[data-subtasks]');
+      const fields = [...root.querySelectorAll('[data-field]')];
+      const currentTask = () => tasks.find((task) => task.id === selectedId);
+
+      function element(tag, text, className) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text) node.textContent = text;
+        return node;
+      }
+
+      function options(select, values, placeholder) {
+        select.replaceChildren(...values.map((value) => new Option(value, value)));
+        if (placeholder) {
+          select.prepend(new Option(placeholder, ''));
+          select.value = '';
+        }
+      }
+
+      function inView(task, scope) {
+        if (scope === 'all') return true;
+        if (scope === 'today') return (task.focusDate === localDate() || task.due === localDate()) && task.status !== '已完成';
+        if (scope === 'waiting') return task.status === '等待中';
+        return projectScope(task.project) === scope;
+      }
+
+      function renderList() {
+        const visible = tasks.filter((task) => inView(task, view)
+          && (!categoryFilter.value || task.category === categoryFilter.value)
+          && (!statusFilter.value || task.status === statusFilter.value));
+        if (!visible.some((task) => task.id === selectedId)) selectedId = visible[0]?.id;
+        find('[data-results]').textContent = `${visible.length} 项`;
+        find('[data-empty]').hidden = visible.length > 0;
+        root.querySelectorAll('[data-count]').forEach((count) => {
+          count.textContent = tasks.filter((task) => inView(task, count.dataset.count)).length;
+        });
+        taskList.replaceChildren(...visible.map((task) => {
+          const row = element('li');
+          const button = element('button', '', 'task-button');
+          button.type = 'button';
+          button.dataset.taskId = task.id;
+          button.setAttribute('aria-pressed', String(task.id === selectedId));
+          const subline = element('span', '', 'task-subline muted');
+          subline.append(element('span', task.stream ? `${task.project} · ${task.stream}` : task.project));
+          const footer = element('span', '', 'task-footer');
+          const status = element('span', task.status, 'chip');
+          status.dataset.status = task.status;
+          footer.append(status, element('span', task.category, 'muted'));
+          const deadline = view === 'waiting' && task.followUp ? task.followUp : task.due;
+          if (deadline) {
+            const [, month, day] = deadline.split('-');
+            const prefix = view === 'waiting' && task.followUp ? '跟进 ' : 'DDL ';
+            footer.append(element('span', `${prefix}${Number(month)}/${Number(day)}`, 'task-deadline muted'));
+          }
+          button.append(element('span', task.title, 'task-name'), subline, footer);
+          row.append(button);
+          return row;
+        }));
+      }
+
+      function renderSubtasks(task) {
+        const done = task.subtasks.filter((subtask) => subtask.done).length;
+        find('[data-progress]').textContent = `${done} / ${task.subtasks.length} 完成`;
+        subtasks.replaceChildren(...task.subtasks.map((subtask, index) => {
+          const row = element('li');
+          const line = element('div', '', 'subtask-line');
+          const label = element('label');
+          const checkbox = element('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = subtask.done;
+          checkbox.addEventListener('change', () => {
+            subtask.done = checkbox.checked;
+            saveTasks();
+            const count = task.subtasks.filter((item) => item.done).length;
+            find('[data-progress]').textContent = `${count} / ${task.subtasks.length} 完成`;
+          });
+          label.append(checkbox, element('span', subtask.title));
+
+          const noteToggle = element('button', '备注', 'subtask-note-toggle');
+          noteToggle.type = 'button';
+          noteToggle.setAttribute('aria-label', `子任务备注：${subtask.title}`);
+          const notePanel = element('div', '', 'subtask-note');
+          notePanel.id = `wb-subtask-note-${task.id}-${index}`;
+          noteToggle.setAttribute('aria-controls', notePanel.id);
+          const notes = element('textarea');
+          notes.setAttribute('aria-label', `${subtask.title}的备注内容`);
+          notes.rows = 2;
+          notes.maxLength = 1000;
+          notes.placeholder = '记录这个子任务的背景、确认结果或链接';
+          notes.value = subtask.notes ?? '';
+
+          function updateNoteState() {
+            noteToggle.setAttribute('aria-expanded', String(Boolean(subtask.notesOpen)));
+            noteToggle.dataset.hasNote = String(Boolean(notes.value.trim()));
+            noteToggle.textContent = notes.value.trim() ? '有备注' : '备注';
+            notePanel.hidden = !subtask.notesOpen;
+          }
+          noteToggle.addEventListener('click', () => {
+            subtask.notesOpen = !subtask.notesOpen;
+            updateNoteState();
+          });
+          notes.addEventListener('input', () => {
+            subtask.notes = notes.value;
+            saveTasks();
+            updateNoteState();
+          });
+          updateNoteState();
+          line.append(label, noteToggle);
+          notePanel.append(notes);
+          row.append(line, notePanel);
+          return row;
+        }));
+      }
+
+      function renderDetail() {
+        const task = currentTask();
+        find('[data-detail]').hidden = !task;
+        if (!task) return;
+        find('[data-breadcrumb]').textContent = task.stream ? `${task.project} / ${task.stream}` : task.project;
+        find('[data-wait-fields]').hidden = task.status !== '等待中';
+        const pinned = task.focusDate === localDate();
+        find('[data-focus]').setAttribute('aria-pressed', String(pinned));
+        find('[data-focus]').textContent = pinned ? '已加入今日推进' : '加入今日推进';
+        find('[data-subtask-name]').value = '';
+        fields.forEach((field) => { field.value = task[field.dataset.field] ?? ''; });
+        renderSubtasks(task);
+      }
+
+      function refresh() {
+        const allProjects = [...new Set(tasks.map((task) => task.project))];
+        const allCategories = [...new Set([...categories, ...tasks.map((task) => task.category)])];
+        const selectedCategory = categoryFilter.value;
+        options(categoryFilter, allCategories, '全部分类');
+        if (allCategories.includes(selectedCategory)) categoryFilter.value = selectedCategory;
+        options(find('#wb-project-options'), allProjects);
+        options(find('#wb-category-options'), allCategories);
+        if (view.startsWith('project:') && !allProjects.some((name) => projectScope(name) === view)) view = 'all';
+        find('#wb-list-heading').textContent = viewLabels[view] ?? view.slice(8);
+        find('[data-project-nav]').replaceChildren(...allProjects.map((project) => {
+          const button = element('button', project, 'nav-button');
+          button.type = 'button';
+          button.dataset.view = projectScope(project);
+          return button;
+        }));
+        root.querySelectorAll('[data-view]').forEach((button) => {
+          button.setAttribute('aria-pressed', String(button.dataset.view === view));
+        });
+        renderList();
+        renderDetail();
+      }
+
+      function selectView(scope) {
+        view = scope;
+        categoryFilter.value = '';
+        statusFilter.value = '';
+        refresh();
+      }
+
+      function addSubtask() {
+        const input = find('[data-subtask-name]');
+        const title = input.value.trim();
+        if (!title) { input.focus(); return; }
+        const task = currentTask();
+        task.subtasks.push({ title, done: false });
+        saveTasks();
+        renderSubtasks(task);
+        input.value = '';
+        input.focus();
+      }
+
+      function createTask() {
+        const input = find('[data-task-name]');
+        const title = input.value.trim();
+        if (!title) { input.value = ''; input.reportValidity(); return; }
+        selectedId = globalThis.crypto.randomUUID?.() ?? `task-${Date.now()}`;
+        const project = view.startsWith('project:') ? view.slice(8) : '个人待办';
+        tasks.unshift({ id: selectedId, project, title, category: '交付物', status: '待开始', subtasks: [] });
+        saveTasks();
+        dialog.close();
+        input.value = '';
+        selectView('all');
+        find('#wb-next').focus();
+      }
+
+      options(statusFilter, statuses, '全部状态');
+      options(find('[data-field="status"]'), statuses);
+
+      find('.sidebar').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-view]');
+        if (button) selectView(button.dataset.view);
+      });
+      categoryFilter.addEventListener('change', refresh);
+      statusFilter.addEventListener('change', refresh);
+
+      taskList.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-task-id]');
+        if (!button) return;
+        selectedId = button.dataset.taskId;
+        taskList.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
+        renderDetail();
+        if (matchMedia('(max-width: 525px)').matches) find('[data-detail]').scrollIntoView({ block: 'nearest' });
+      });
+
+      fields.forEach((field) => {
+        const key = field.dataset.field;
+        if (key === 'notes' || key === 'next' || key === 'waitingOn') {
+          field.addEventListener('input', () => {
+            currentTask()[key] = field.value;
+            saveTasks();
+          });
+          return;
+        }
+        field.addEventListener('change', () => {
+          const task = currentTask();
+          const normalized = field.value.trim();
+          if (!normalized && ['title', 'project', 'category'].includes(key)) {
+            field.value = task[key];
+            return;
+          }
+          if (key === 'project' && task.project !== normalized) delete task.stream;
+          task[key] = normalized;
+          saveTasks();
+          refresh();
+        });
+      });
+      find('[data-focus]').addEventListener('click', () => {
+        const task = currentTask();
+        task.focusDate = task.focusDate === localDate() ? '' : localDate();
+        saveTasks();
+        refresh();
+      });
+      find('[data-remove]').addEventListener('click', () => {
+        const task = currentTask();
+        if (!window.confirm(`删除任务「${task.title}」及其子任务？`)) return;
+        tasks.splice(tasks.indexOf(task), 1);
+        saveTasks();
+        refresh();
+      });
+      find('[data-add-subtask]').addEventListener('click', addSubtask);
+      find('[data-subtask-name]').addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing) addSubtask();
+      });
+      find('[data-new]').addEventListener('click', () => dialog.showModal());
+      find('[data-cancel]').addEventListener('click', () => dialog.close());
+      find('[data-create]').addEventListener('click', createTask);
+      find('[data-task-name]').addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing) createTask();
+      });
+      refresh();
+    })();
+  </script>
+</div>
+</body>
+</html>
