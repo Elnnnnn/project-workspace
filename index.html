@@ -67,6 +67,12 @@
     #workbench-detail .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 0 15px 12px; border-bottom: 1px solid var(--border); }
     #workbench-detail select, #workbench-detail input:not([type="checkbox"]), #workbench-detail textarea { min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 6px 8px; }
     #workbench-detail .filters select { width: 100%; font-size: 12px; }
+    #workbench-detail .status-filter { position: relative; min-width: 0; font-size: 12px; }
+    #workbench-detail .status-filter summary { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+    #workbench-detail .status-popover { position: absolute; inset: calc(100% + 4px) 0 auto auto; z-index: 2; min-width: max(100%, 128px); padding: 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+    #workbench-detail .status-popover label { display: flex; align-items: center; gap: 7px; padding: 5px; }
+    #workbench-detail .status-popover label:hover { background: var(--selected); border-radius: 4px; }
+    #workbench-detail .status-popover button { width: 100%; margin-top: 4px; font-size: 12px; }
     #workbench-detail .list { padding: 0; list-style: none; }
     #workbench-detail .list li { border-bottom: 1px solid var(--border); }
     #workbench-detail .task-button { display: grid; gap: 4px; position: relative; text-align: left; padding: 11px 14px; width: 100%; border: 0; background: transparent; }
@@ -173,7 +179,16 @@
     <main class="split">
       <section class="list-pane" aria-labelledby="wb-list-heading">
         <header class="list-heading"><h1 id="wb-list-heading">全部任务</h1><span class="muted" data-results aria-live="polite"></span></header>
-        <div class="filters"><select data-category-filter aria-label="按分类筛选"></select><select data-status-filter aria-label="按状态筛选"></select></div>
+        <div class="filters">
+          <select data-category-filter aria-label="按分类筛选"></select>
+          <details class="status-filter" data-status-filter>
+            <summary data-status-label>全部状态</summary>
+            <div class="status-popover" role="group" aria-label="按状态筛选，可多选">
+              <div data-status-options></div>
+              <button type="button" class="button" data-status-clear>清空选择</button>
+            </div>
+          </details>
+        </div>
         <ul class="list" data-task-list></ul>
         <p class="muted empty" data-empty hidden>当前筛选下没有任务。</p>
       </section>
@@ -227,7 +242,7 @@
     (() => {
       const root = document.getElementById('workbench-detail');
       const find = (selector) => root.querySelector(selector);
-      const categories = ['交付物', '依赖跟进', '研究', '评审', '行政'];
+      const categories = ['计划与协调', '需求与研究', '技术与环境', '交付与验证', '权限与流程'];
       const statuses = ['待开始', '进行中', '等待中', '暂停', '待评审', '待验证', '已完成'];
       const viewLabels = { all: '全部任务', today: '今日推进', waiting: '等待跟进' };
       const storageKey = 'personal-project-workspace-v1';
@@ -238,7 +253,7 @@
         return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
       }
       const sampleTasks = [
-        { id: 'pilot', title: '完成试点交付计划', project: '产品改版', stream: '试点安排', category: '交付物', status: '进行中', due: localDate(4), focusDate: localDate(),
+        { id: 'pilot', title: '完成试点交付计划', project: '产品改版', stream: '试点安排', category: '计划与协调', status: '进行中', due: localDate(4), focusDate: localDate(),
           next: '发依赖清单给技术负责人，确认各项就绪日期', notes: '明确试点覆盖范围、验收标准以及需要提前协调的团队。',
           subtasks: [
             { title: '整理会议决策和未决事项', done: true },
@@ -246,19 +261,19 @@
             { title: '核对依赖和负责人', done: false, notes: '优先确认测试环境和验收人。把各项就绪日期补进依赖清单。', notesOpen: true },
             { title: '更新试点里程碑和交付时间', done: false }
           ] },
-        { id: 'environment', title: '确认测试环境就绪时间', project: '产品改版', stream: '试点安排', category: '依赖跟进', status: '等待中', due: localDate(3), waitingOn: '技术团队', followUp: localDate(),
+        { id: 'environment', title: '确认测试环境就绪时间', project: '产品改版', stream: '试点安排', category: '技术与环境', status: '等待中', due: localDate(3), waitingOn: '技术团队', followUp: localDate(),
           next: '请技术团队更新环境准备进展', notes: '环境确认后再安排验收测试。',
           subtasks: [{ title: '发出环境与权限确认清单', done: true }, { title: '记录预计就绪日期', done: false }] },
-        { id: 'topics', title: '定稿本期简报选题', project: '行业简报', category: '研究', status: '进行中', due: localDate(1), focusDate: localDate(),
+        { id: 'topics', title: '定稿本期简报选题', project: '行业简报', category: '需求与研究', status: '进行中', due: localDate(1), focusDate: localDate(),
           next: '核验候选新闻的官方来源和发布日期', notes: '每条候选补一条企业影响或业务启发。',
           subtasks: [{ title: '收集本期候选新闻', done: true }, { title: '核验原始来源', done: false }, { title: '确认最终选题', done: false }] },
-        { id: 'review', title: '补齐方案评审要点', project: '内部方案', category: '评审', status: '待评审', due: localDate(2), focusDate: localDate(),
+        { id: 'review', title: '补齐方案评审要点', project: '内部方案', category: '交付与验证', status: '待评审', due: localDate(2), focusDate: localDate(),
           next: '汇总评审需要决定的三项问题', notes: '记录决策人和评审后要更新的内容。',
           subtasks: [{ title: '整理评审材料', done: true }, { title: '确认议题和决策人', done: false }] },
-        { id: 'research', title: '汇总下一阶段优先需求', project: '产品改版', stream: '需求调研', category: '交付物', status: '待开始', due: localDate(7),
+        { id: 'research', title: '汇总下一阶段优先需求', project: '产品改版', stream: '需求调研', category: '需求与研究', status: '待开始', due: localDate(7),
           next: '收集团队的使用场景和当前卡点', notes: '每个场景至少写清目标用户、现有流程和预期结果。',
           subtasks: [{ title: '收集各工作流的场景', done: false }, { title: '核对复用能力及缺口', done: false }] },
-        { id: 'personal', title: '整理本周会议安排', project: '个人待办', category: '行政', status: '待开始', due: localDate(3),
+        { id: 'personal', title: '整理本周会议安排', project: '个人待办', category: '计划与协调', status: '待开始', due: localDate(3),
           next: '集中确认仍未敲定的会议时间', notes: '', subtasks: [] }
       ];
 
@@ -376,6 +391,7 @@
       const loginDialog = find('[data-login-dialog]');
       const categoryFilter = find('[data-category-filter]');
       const statusFilter = find('[data-status-filter]');
+      const selectedStatuses = new Set();
       const taskList = find('[data-task-list]');
       const subtasks = find('[data-subtasks]');
       const fields = [...root.querySelectorAll('[data-field]')];
@@ -406,7 +422,7 @@
       function renderList() {
         const visible = tasks.filter((task) => inView(task, view)
           && (!categoryFilter.value || task.category === categoryFilter.value)
-          && (!statusFilter.value || task.status === statusFilter.value));
+          && (!selectedStatuses.size || selectedStatuses.has(task.status)));
         if (!visible.some((task) => task.id === selectedId)) selectedId = visible[0]?.id;
         find('[data-results]').textContent = `${visible.length} 项`;
         find('[data-empty]').hidden = visible.length > 0;
@@ -507,13 +523,14 @@
 
       function refresh() {
         const allProjects = [...new Set(tasks.map((task) => task.project))];
-        const allCategories = [...new Set([...categories, ...tasks.map((task) => task.category)])];
+        if (view.startsWith('project:') && !allProjects.some((name) => projectScope(name) === view)) view = 'all';
+        const usedCategories = [...new Set(tasks.filter((task) => inView(task, view)).map((task) => task.category).filter(Boolean))];
+        const allCategories = [...new Set([...categories, ...usedCategories])];
         const selectedCategory = categoryFilter.value;
-        options(categoryFilter, allCategories, '全部分类');
-        if (allCategories.includes(selectedCategory)) categoryFilter.value = selectedCategory;
+        options(categoryFilter, allCategories.filter((category) => usedCategories.includes(category)), '全部分类');
+        if (usedCategories.includes(selectedCategory)) categoryFilter.value = selectedCategory;
         options(find('#wb-project-options'), allProjects);
         options(find('#wb-category-options'), allCategories);
-        if (view.startsWith('project:') && !allProjects.some((name) => projectScope(name) === view)) view = 'all';
         find('#wb-list-heading').textContent = viewLabels[view] ?? view.slice(8);
         find('[data-project-nav]').replaceChildren(...allProjects.map((project) => {
           const button = element('button', project, 'nav-button');
@@ -531,7 +548,8 @@
       function selectView(scope) {
         view = scope;
         categoryFilter.value = '';
-        statusFilter.value = '';
+        clearStatuses();
+        statusFilter.open = false;
         refresh();
       }
 
@@ -553,7 +571,7 @@
         if (!title) { input.value = ''; input.reportValidity(); return; }
         selectedId = globalThis.crypto.randomUUID?.() ?? `task-${Date.now()}`;
         const project = view.startsWith('project:') ? view.slice(8) : '个人待办';
-        tasks.unshift({ id: selectedId, project, title, category: '交付物', status: '待开始', subtasks: [] });
+        tasks.unshift({ id: selectedId, project, title, category: '交付与验证', status: '待开始', subtasks: [] });
         saveTasks();
         dialog.close();
         input.value = '';
@@ -561,7 +579,40 @@
         find('#wb-next').focus();
       }
 
-      options(statusFilter, statuses, '全部状态');
+      function updateStatusLabel() {
+        find('[data-status-label]').textContent = selectedStatuses.size === 1 ? [...selectedStatuses][0]
+          : selectedStatuses.size ? `状态 · 已选 ${selectedStatuses.size} 项` : '全部状态';
+      }
+
+      function clearStatuses() {
+        selectedStatuses.clear();
+        statusFilter.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = false; });
+        updateStatusLabel();
+      }
+
+      statuses.forEach((status) => {
+        const label = element('label');
+        const checkbox = element('input');
+        checkbox.type = 'checkbox';
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) selectedStatuses.add(status);
+          else selectedStatuses.delete(status);
+          updateStatusLabel();
+          refresh();
+        });
+        label.append(checkbox, element('span', status));
+        find('[data-status-options]').append(label);
+      });
+      find('[data-status-clear]').addEventListener('click', () => { clearStatuses(); refresh(); });
+      document.addEventListener('click', (event) => {
+        if (!statusFilter.contains(event.target)) statusFilter.open = false;
+      });
+      statusFilter.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          statusFilter.open = false;
+          find('[data-status-label]').focus();
+        }
+      });
       options(find('[data-field="status"]'), statuses);
 
       find('.sidebar').addEventListener('click', (event) => {
@@ -569,7 +620,6 @@
         if (button) selectView(button.dataset.view);
       });
       categoryFilter.addEventListener('change', refresh);
-      statusFilter.addEventListener('change', refresh);
 
       taskList.addEventListener('click', (event) => {
         const button = event.target.closest('[data-task-id]');
