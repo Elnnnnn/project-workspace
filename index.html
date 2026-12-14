@@ -78,6 +78,7 @@
     #workbench-detail .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 0 15px 12px; border-bottom: 1px solid var(--border); }
     #workbench-detail select, #workbench-detail input:not([type="checkbox"]), #workbench-detail textarea { min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 6px 8px; }
     #workbench-detail .filters select { width: 100%; font-size: 12px; }
+    #workbench-detail [data-today-project] { grid-column: 1 / -1; }
     #workbench-detail .status-filter { position: relative; min-width: 0; font-size: 12px; }
     #workbench-detail .status-filter summary { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
     #workbench-detail .status-popover { position: absolute; inset: calc(100% + 4px) 0 auto auto; z-index: 2; min-width: max(100%, 128px); padding: 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
@@ -200,6 +201,7 @@
       <section class="list-pane" aria-labelledby="wb-list-heading">
         <header class="list-heading"><h1 id="wb-list-heading">全部任务</h1><span class="muted" data-results aria-live="polite"></span></header>
         <div class="filters">
+          <select data-today-project aria-label="按项目筛选今日推进" hidden></select>
           <select data-category-filter aria-label="按分类筛选"></select>
           <details class="status-filter" data-status-filter>
             <summary data-status-label>全部状态</summary>
@@ -271,6 +273,7 @@
       const viewLabels = { all: '全部任务', today: '今日推进', waiting: '等待跟进' };
       const storageKey = 'personal-project-workspace-v1';
       const statusPreferenceKey = `${storageKey}:status-filter`;
+      const todayProjectPreferenceKey = `${storageKey}:today-project`;
       const projectOrderKey = `${storageKey}:project-order`;
       const viewPreferenceKey = `${storageKey}:view`;
       function localDate(offset = 0) {
@@ -430,6 +433,8 @@
       const dialog = find('dialog');
       const loginDialog = find('[data-login-dialog]');
       const categoryFilter = find('[data-category-filter]');
+      const todayProjectFilter = find('[data-today-project]');
+      let todayProject = readCached(todayProjectPreferenceKey);
       const statusFilter = find('[data-status-filter]');
       const savedStatuses = readCached(statusPreferenceKey);
       const statusByView = Array.isArray(savedStatuses) ? { all: savedStatuses } : savedStatuses && typeof savedStatuses === 'object' ? savedStatuses : {};
@@ -459,13 +464,17 @@
 
       function inView(task, scope) {
         if (scope === 'all') return true;
-        if (scope === 'today') return (task.focusDate === localDate() || task.due === localDate()) && task.status !== '已完成';
+        if (scope === 'today') return Boolean(task.focusDate);
         if (scope === 'waiting') return task.status === '等待中';
         return projectScope(task.project) === scope;
       }
 
+      function matchesView(task) {
+        return inView(task, view) && (view !== 'today' || !todayProjectFilter.value || task.project === todayProjectFilter.value);
+      }
+
       function renderList() {
-        const visible = tasks.filter((task) => inView(task, view)
+        const visible = tasks.filter((task) => matchesView(task)
           && (!categoryFilter.value || task.category === categoryFilter.value)
           && (!selectedStatuses.size || selectedStatuses.size === statuses.length || selectedStatuses.has(task.status)));
         const selectionIsVisible = visible.some((task) => task.id === selectedId);
@@ -655,9 +664,9 @@
         if (!task) return;
         find('[data-breadcrumb]').textContent = task.stream ? `${task.project} / ${task.stream}` : task.project;
         find('[data-wait-fields]').hidden = task.status !== '等待中';
-        const pinned = task.focusDate === localDate();
+        const pinned = Boolean(task.focusDate);
         find('[data-focus]').setAttribute('aria-pressed', String(pinned));
-        find('[data-focus]').textContent = pinned ? '已加入今日推进' : '加入今日推进';
+        find('[data-focus]').textContent = pinned ? '移出今日推进' : '加入今日推进';
         find('[data-subtask-name]').value = '';
         fields.forEach((field) => { field.value = task[field.dataset.field] ?? ''; });
         renderSubtasks(task);
@@ -674,7 +683,10 @@
           view = 'all';
           restoreStatusSelection();
         }
-        const usedCategories = [...new Set(tasks.filter((task) => inView(task, view)).map((task) => task.category).filter(Boolean))];
+        todayProjectFilter.hidden = view !== 'today';
+        options(todayProjectFilter, allProjects, '全部项目');
+        if (allProjects.includes(todayProject)) todayProjectFilter.value = todayProject;
+        const usedCategories = [...new Set(tasks.filter(matchesView).map((task) => task.category).filter(Boolean))];
         const allCategories = [...new Set([...categories, ...usedCategories])];
         const selectedCategory = categoryFilter.value;
         options(categoryFilter, allCategories.filter((category) => usedCategories.includes(category)), '全部分类');
@@ -886,6 +898,12 @@
         if (button) selectView(button.dataset.view);
       });
       categoryFilter.addEventListener('change', () => { editingNewTask = false; refresh(); });
+      todayProjectFilter.addEventListener('change', () => {
+        todayProject = todayProjectFilter.value;
+        writeCached(todayProjectPreferenceKey, todayProject);
+        editingNewTask = false;
+        refresh();
+      });
 
       taskList.addEventListener('click', (event) => {
         const button = event.target.closest('[data-task-id]');
@@ -922,7 +940,7 @@
       });
       find('[data-focus]').addEventListener('click', () => {
         const task = currentTask();
-        task.focusDate = task.focusDate === localDate() ? '' : localDate();
+        task.focusDate = task.focusDate ? '' : localDate();
         saveTasks();
         refresh();
       });
