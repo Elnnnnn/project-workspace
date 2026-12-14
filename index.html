@@ -60,6 +60,13 @@
     #workbench-detail .nav-count { margin-left: auto; font-variant-numeric: tabular-nums; }
     #workbench-detail .project-nav { margin: 15px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
     #workbench-detail .project-nav-label { padding: 0 8px 4px; }
+    #workbench-detail .project-item { display: flex; align-items: stretch; min-width: 0; border-radius: 7px; }
+    #workbench-detail .project-item .nav-button { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    #workbench-detail .project-handle { flex: none; padding: 0 5px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; }
+    #workbench-detail .project-handle:hover { background: var(--selected); }
+    #workbench-detail .project-item[data-drop="before"] { box-shadow: inset 0 2px var(--accent); }
+    #workbench-detail .project-item[data-drop="after"] { box-shadow: inset 0 -2px var(--accent); }
+    #workbench-detail .project-item[data-dragging] { opacity: .55; }
     #workbench-detail .split { display: grid; grid-template-columns: minmax(222px, .86fr) minmax(0, 1.42fr); min-height: 615px; }
     #workbench-detail .list-pane { min-width: 0; border-right: 1px solid var(--border); }
     #workbench-detail .list-heading { padding: 17px 15px 11px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -109,7 +116,10 @@
     #workbench-detail .subtask-list li { border-bottom: 1px solid var(--border); }
     #workbench-detail .subtask-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; }
     #workbench-detail .subtask-list label { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 5px 1px; overflow-wrap: anywhere; }
-    #workbench-detail .subtask-actions { display: flex; align-items: center; gap: 3px; flex: none; }
+    #workbench-detail .subtask-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 3px; flex: none; max-width: 60%; }
+    #workbench-detail .subtask-edit { display: flex; flex-wrap: wrap; gap: 5px; padding: 3px 0 7px 22px; }
+    #workbench-detail .subtask-edit input { flex: 1 1 125px; }
+    #workbench-detail .subtask-edit .button { padding: 3px 6px; font-size: 12px; }
     #workbench-detail .subtask-next { padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--accent); font-size: 12px; }
     #workbench-detail .subtask-next[aria-pressed="true"] { background: var(--selected); border-color: transparent; }
     #workbench-detail .subtask-note-toggle { flex: none; padding: 3px 7px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; }
@@ -142,6 +152,8 @@
       #workbench-detail nav { display: flex; flex-wrap: wrap; }
       #workbench-detail .project-nav { margin-top: 4px; padding-top: 0; border-top: 0; }
       #workbench-detail .project-nav-label { display: none; }
+      #workbench-detail .project-item[data-drop="before"] { box-shadow: inset 2px 0 var(--accent); }
+      #workbench-detail .project-item[data-drop="after"] { box-shadow: inset -2px 0 var(--accent); }
       #workbench-detail .nav-count { margin-left: 0; }
     }
     @media (max-width: 525px) {
@@ -255,6 +267,8 @@
       const viewLabels = { all: '全部任务', today: '今日推进', waiting: '等待跟进' };
       const storageKey = 'personal-project-workspace-v1';
       const statusPreferenceKey = `${storageKey}:status-filter`;
+      const projectOrderKey = `${storageKey}:project-order`;
+      const viewPreferenceKey = `${storageKey}:view`;
       function localDate(offset = 0) {
         const date = new Date();
         date.setDate(date.getDate() + offset);
@@ -311,6 +325,8 @@
       }
 
       const tasks = readTasks();
+      const readOrder = (value) => Array.isArray(value) ? [...new Set(value.filter((name) => typeof name === 'string'))] : [];
+      let projectOrder = readOrder(readCached(projectOrderKey));
       const cloud = window.supabase?.createClient('https://yytyntrgqkddfsliooke.supabase.co', 'sb_publishable_r82IW91PSRwRa_dye0g1Cw_qU0zLeDW', {
         auth: { storageKey: 'project-workspace-supabase-session', detectSessionInUrl: false }
       });
@@ -334,10 +350,14 @@
       const draftKey = () => `${storageKey}:draft:${account.id}`;
 
       function saveTasks() {
-        if (!account) { writeCached(storageKey, tasks); return; }
+        if (!account) {
+          writeCached(storageKey, tasks);
+          writeCached(projectOrderKey, projectOrder);
+          return;
+        }
         dirty = true;
         const baseVersion = conflict ? readCached(draftKey())?.version : cloudVersion;
-        writeCached(draftKey(), { version: baseVersion, tasks });
+        writeCached(draftKey(), { version: baseVersion, tasks, projectOrder });
         if (conflict) return;
         showCloud('有修改待同步');
         clearTimeout(saveTimer);
@@ -351,14 +371,15 @@
         const userId = account.id;
         dirty = false;
         const snapshot = structuredClone(tasks);
+        const orderSnapshot = [...projectOrder];
         const version = cloudVersion;
         saving = (async () => {
           showCloud('正在保存到云端…');
           try {
             const table = cloud.from(documentTable);
             const result = version === null
-              ? await table.insert({ user_id: userId, tasks: snapshot, version: 1 }).select('version').single()
-              : await table.update({ tasks: snapshot, version: version + 1 }).eq('user_id', userId).eq('version', version).select('version').maybeSingle();
+              ? await table.insert({ user_id: userId, tasks: snapshot, project_order: orderSnapshot, version: 1 }).select('version').single()
+              : await table.update({ tasks: snapshot, project_order: orderSnapshot, version: version + 1 }).eq('user_id', userId).eq('version', version).select('version').maybeSingle();
             if (result.error && result.error.code !== '23505') throw result.error;
             if (!result.data) {
               conflict = true;
@@ -367,7 +388,7 @@
               return;
             }
             cloudVersion = result.data.version;
-            writeCached(draftKey(), dirty ? { version: cloudVersion, tasks } : null);
+            writeCached(draftKey(), dirty ? { version: cloudVersion, tasks, projectOrder } : null);
             showCloud(dirty ? '有修改待同步' : '已保存到云端');
           } catch {
             dirty = true;
@@ -378,7 +399,7 @@
       }
 
       async function loadCloud(session, discardDraft = false) {
-        const { data, error } = await cloud.from(documentTable).select('tasks,version').eq('user_id', session.user.id).maybeSingle();
+        const { data, error } = await cloud.from(documentTable).select('tasks,version,project_order').eq('user_id', session.user.id).maybeSingle();
         if (error) throw error;
         if (account && !discardDraft && dirty && !conflict) return;
         account = session.user;
@@ -389,12 +410,17 @@
         conflict = hasDraft && draft.version !== cloudVersion;
         dirty = hasDraft;
         tasks.splice(0, tasks.length, ...(hasDraft ? draft.tasks : data?.tasks ?? []));
-        selectView('all');
+        projectOrder = readOrder(hasDraft ? draft.projectOrder ?? data?.project_order : data?.project_order);
+        selectView(preferredView(), false, false);
         showCloud(conflict ? '云端有更新。本机草稿仍可查看。' : hasDraft ? '正在恢复本机草稿…' : '已连接云端');
         if (hasDraft && !conflict) await syncTasks();
       }
       const projectScope = (project) => `project:${project}`;
-      let view = 'all';
+      function preferredView() {
+        const saved = readCached(viewPreferenceKey);
+        return typeof saved === 'string' && (Object.hasOwn(viewLabels, saved) || saved.startsWith('project:')) ? saved : 'all';
+      }
+      let view = preferredView();
       let selectedId = tasks[0]?.id;
       let editingNewTask = false;
       const dialog = find('dialog');
@@ -402,7 +428,10 @@
       const categoryFilter = find('[data-category-filter]');
       const statusFilter = find('[data-status-filter]');
       const savedStatuses = readCached(statusPreferenceKey);
-      const selectedStatuses = new Set(Array.isArray(savedStatuses) ? savedStatuses.filter((status) => statuses.includes(status)) : []);
+      const statusByView = Array.isArray(savedStatuses) ? { all: savedStatuses } : savedStatuses && typeof savedStatuses === 'object' ? savedStatuses : {};
+      const selectedStatuses = new Set();
+      const projectNav = find('[data-project-nav]');
+      let projectDrag = null;
       const taskList = find('[data-task-list]');
       const subtasks = find('[data-subtasks]');
       const fields = [...root.querySelectorAll('[data-field]')];
@@ -551,10 +580,65 @@
             updateNoteState();
           });
           updateNoteState();
-          actions.append(nextButton, noteToggle);
+
+          const edit = element('button', '编辑', 'subtask-note-toggle');
+          edit.type = 'button';
+          edit.dataset.subtaskEdit = '';
+          edit.setAttribute('aria-label', `编辑子任务：${subtask.title}`);
+          const editor = element('div', '', 'subtask-edit');
+          editor.hidden = true;
+          const titleInput = element('input');
+          titleInput.type = 'text';
+          titleInput.maxLength = Math.max(100, subtask.title.length);
+          titleInput.required = true;
+          titleInput.setAttribute('aria-label', '子任务名称');
+          const save = element('button', '保存', 'button primary');
+          const cancel = element('button', '取消', 'button');
+          save.type = cancel.type = 'button';
+          edit.addEventListener('click', () => {
+            editor.hidden = false;
+            titleInput.value = subtask.title;
+            titleInput.select();
+            titleInput.focus();
+          });
+          function closeEditor() {
+            editor.hidden = true;
+            edit.focus();
+          }
+          function saveTitle() {
+            const title = titleInput.value.trim();
+            if (!title) { titleInput.value = ''; titleInput.reportValidity(); return; }
+            subtask.title = title;
+            renderSubtasks(task);
+            saveTasks();
+            subtasks.querySelectorAll('[data-subtask-edit]')[index]?.focus();
+          }
+          cancel.addEventListener('click', closeEditor);
+          save.addEventListener('click', saveTitle);
+          titleInput.addEventListener('keydown', (event) => {
+            if (event.isComposing) return;
+            if (event.key === 'Enter') saveTitle();
+            if (event.key === 'Escape') closeEditor();
+          });
+          editor.append(titleInput, save, cancel);
+          const remove = element('button', '删除', 'subtask-note-toggle remove-task');
+          remove.type = 'button';
+          remove.dataset.subtaskRemove = '';
+          remove.setAttribute('aria-label', `删除子任务：${subtask.title}`);
+          remove.addEventListener('click', () => {
+            if (!window.confirm(`删除子任务「${subtask.title}」及其备注？`)) return;
+            task.subtasks.splice(index, 1);
+            if (task.nextSubtaskIndex === index) task.nextSubtaskIndex = null;
+            else if (Number.isInteger(task.nextSubtaskIndex) && task.nextSubtaskIndex > index) task.nextSubtaskIndex -= 1;
+            renderSubtasks(task);
+            saveTasks();
+            const remaining = subtasks.querySelectorAll('[data-subtask-remove]');
+            (remaining[Math.min(index, remaining.length - 1)] ?? find('[data-subtask-name]')).focus();
+          });
+          actions.append(nextButton, edit, noteToggle, remove);
           line.append(label, actions);
           notePanel.append(notes);
-          row.append(line, notePanel);
+          row.append(line, editor, notePanel);
           return row;
         }));
         renderNextStep(task);
@@ -574,9 +658,17 @@
         renderSubtasks(task);
       }
 
+      function orderedProjects() {
+        const existing = [...new Set(tasks.map((task) => task.project))];
+        return [...projectOrder.filter((name) => existing.includes(name)), ...existing.filter((name) => !projectOrder.includes(name))];
+      }
+
       function refresh() {
-        const allProjects = [...new Set(tasks.map((task) => task.project))];
-        if (view.startsWith('project:') && !allProjects.some((name) => projectScope(name) === view)) view = 'all';
+        const allProjects = orderedProjects();
+        if (view.startsWith('project:') && !allProjects.some((name) => projectScope(name) === view)) {
+          view = 'all';
+          restoreStatusSelection();
+        }
         const usedCategories = [...new Set(tasks.filter((task) => inView(task, view)).map((task) => task.category).filter(Boolean))];
         const allCategories = [...new Set([...categories, ...usedCategories])];
         const selectedCategory = categoryFilter.value;
@@ -586,11 +678,17 @@
         options(find('#wb-category-options'), allCategories);
         find('#wb-list-heading').textContent = viewLabels[view] ?? view.slice(8);
         find('[data-new-label]').textContent = view.startsWith('project:') ? '在此项目新建' : '新建任务';
-        find('[data-project-nav]').replaceChildren(...allProjects.map((project) => {
+        projectNav.replaceChildren(...allProjects.map((project) => {
+          const row = element('div', '', 'project-item');
+          row.dataset.project = project;
           const button = element('button', project, 'nav-button');
           button.type = 'button';
           button.dataset.view = projectScope(project);
-          return button;
+          const handle = element('button', '⠿', 'project-handle');
+          handle.type = 'button';
+          handle.setAttribute('aria-label', `调整项目顺序：${project}。可以拖动或使用方向键。`);
+          row.append(button, handle);
+          return row;
         }));
         root.querySelectorAll('[data-view]').forEach((button) => {
           button.setAttribute('aria-pressed', String(button.dataset.view === view));
@@ -599,13 +697,69 @@
         renderDetail();
       }
 
-      function selectView(scope, editNew = false) {
+      function selectView(scope, editNew = false, remember = true) {
         view = scope;
         editingNewTask = editNew;
         categoryFilter.value = '';
         statusFilter.open = false;
+        if (remember) writeCached(viewPreferenceKey, scope);
+        restoreStatusSelection();
         refresh();
       }
+
+      function moveProject(source, target, after) {
+        if (!target || source === target) return;
+        const names = orderedProjects();
+        if (!names.includes(source) || !names.includes(target)) return;
+        const reordered = names.filter((name) => name !== source);
+        reordered.splice(reordered.indexOf(target) + (after ? 1 : 0), 0, source);
+        if (reordered.every((name, index) => name === names[index])) return;
+        projectOrder = reordered;
+        saveTasks();
+        refresh();
+      }
+
+      projectNav.addEventListener('pointerdown', (event) => {
+        const handle = event.target.closest('.project-handle');
+        if (!handle || event.button !== 0 || projectDrag) return;
+        const row = handle.closest('[data-project]');
+        projectDrag = { row, handle, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+        handle.setPointerCapture(event.pointerId);
+      });
+      projectNav.addEventListener('pointermove', (event) => {
+        const drag = projectDrag;
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        if (!drag.row.hasAttribute('data-dragging') && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+        drag.row.dataset.dragging = '';
+        if (drag.target) delete drag.target.dataset.drop;
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-project]');
+        drag.target = target && projectNav.contains(target) && target !== drag.row ? target : null;
+        if (!drag.target) return;
+        const rect = drag.target.getBoundingClientRect();
+        drag.after = matchMedia('(max-width: 690px)').matches ? event.clientX > rect.left + rect.width / 2 : event.clientY > rect.top + rect.height / 2;
+        drag.target.dataset.drop = drag.after ? 'after' : 'before';
+      });
+      function endProjectDrag(event) {
+        const drag = projectDrag;
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        projectDrag = null;
+        delete drag.row.dataset.dragging;
+        if (drag.target) delete drag.target.dataset.drop;
+        if (event.type === 'pointerup') moveProject(drag.row.dataset.project, drag.target?.dataset.project, drag.after);
+      }
+      projectNav.addEventListener('pointerup', endProjectDrag);
+      projectNav.addEventListener('pointercancel', endProjectDrag);
+      projectNav.addEventListener('lostpointercapture', endProjectDrag);
+      projectNav.addEventListener('keydown', (event) => {
+        const handle = event.target.closest('.project-handle');
+        const direction = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
+        if (!handle || !direction) return;
+        event.preventDefault();
+        const name = handle.closest('[data-project]').dataset.project;
+        const names = orderedProjects();
+        moveProject(name, names[names.indexOf(name) + direction], direction > 0);
+        [...projectNav.children].find((row) => row.dataset.project === name)?.querySelector('.project-handle').focus();
+      });
 
       function addSubtask() {
         const input = find('[data-subtask-name]');
@@ -650,16 +804,25 @@
 
       function applyStatusSelection() {
         editingNewTask = false;
-        writeCached(statusPreferenceKey, [...selectedStatuses]);
+        statusByView[view] = [...selectedStatuses];
+        writeCached(statusPreferenceKey, statusByView);
         updateStatusLabel();
         refresh();
+      }
+
+      function restoreStatusSelection() {
+        selectedStatuses.clear();
+        const saved = statusByView[view];
+        if (Array.isArray(saved)) saved.filter((status) => statuses.includes(status)).forEach((status) => selectedStatuses.add(status));
+        statusFilter.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = selectedStatuses.has(checkbox.value); });
+        updateStatusLabel();
       }
 
       statuses.forEach((status) => {
         const label = element('label');
         const checkbox = element('input');
         checkbox.type = 'checkbox';
-        checkbox.checked = selectedStatuses.has(status);
+        checkbox.value = status;
         checkbox.addEventListener('change', () => {
           if (checkbox.checked) selectedStatuses.add(status);
           else selectedStatuses.delete(status);
@@ -668,7 +831,7 @@
         label.append(checkbox, element('span', status));
         find('[data-status-options]').append(label);
       });
-      updateStatusLabel();
+      restoreStatusSelection();
       find('[data-status-all]').addEventListener('click', () => { setAllStatuses(true); });
       find('[data-status-clear]').addEventListener('click', () => { setAllStatuses(false); });
       document.addEventListener('click', (event) => {
@@ -809,8 +972,9 @@
           conflict = false;
           dirty = false;
           tasks.splice(0, tasks.length, ...readTasks());
+          projectOrder = readOrder(readCached(projectOrderKey));
           showCloud('本地模式 · 登录后可跨设备同步');
-          selectView('all');
+          selectView('all', false, false);
         } catch { showCloud('暂时无法退出，请重试。'); }
         finally { button.disabled = false; }
       });
