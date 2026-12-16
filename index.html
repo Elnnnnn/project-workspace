@@ -88,6 +88,9 @@
     #workbench-detail .project-nav { margin: 15px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
     #workbench-detail .project-nav-head { display: flex; justify-content: space-between; align-items: center; gap: 5px; padding: 0 3px 5px 8px; }
     #workbench-detail .project-nav-head button { padding: 3px 6px; font-size: 12px; white-space: nowrap; }
+    #workbench-detail .project-nav-head { flex-wrap: wrap; }
+    #workbench-detail [data-project-settings] { padding: 4px 8px; font-size: 12px; }
+    #workbench-detail [data-project-dialog] textarea { width: 100%; resize: vertical; }
     #workbench-detail .project-item { display: flex; flex-wrap: wrap; align-items: stretch; min-width: 0; border-radius: 7px; }
     #workbench-detail .project-item .nav-button { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     #workbench-detail .project-handle { flex: none; min-width: 28px; padding: 0 5px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; }
@@ -238,14 +241,14 @@
         <button type="button" class="nav-button" data-view="waiting" aria-pressed="false"><span aria-hidden="true">◷</span>等待跟进 <span class="nav-count muted" data-count="waiting"></span></button>
       </nav>
       <div class="project-nav">
-        <div class="project-nav-head"><p class="muted">项目</p><button class="button" type="button" data-project-sort aria-controls="wb-project-nav" aria-expanded="false">调整顺序</button></div>
+        <div class="project-nav-head"><p class="muted">项目</p><button class="button" type="button" data-create-project>新建项目</button><button class="button" type="button" data-project-sort aria-controls="wb-project-nav" aria-expanded="false">调整顺序</button></div>
         <nav id="wb-project-nav" aria-label="按项目查看" data-project-nav></nav>
       </div>
     </aside>
 
     <main class="split">
       <section class="list-pane" aria-labelledby="wb-list-heading">
-        <header class="list-heading"><h1 id="wb-list-heading">全部任务</h1><span class="muted" data-results aria-live="polite"></span></header>
+        <header class="list-heading"><h1 id="wb-list-heading">全部任务</h1><span class="muted" data-results aria-live="polite"></span><button type="button" class="button" data-project-settings hidden>项目设置</button></header>
         <div class="filters" data-list-filters>
           <select data-today-project aria-label="按项目筛选今日推进" hidden></select>
           <select data-category-filter aria-label="按分类筛选"></select>
@@ -299,6 +302,18 @@
     <div class="dialog-buttons"><button type="button" class="button" data-cancel>取消</button><button type="button" class="button primary" data-create>创建</button></div>
   </dialog>
 
+  <dialog data-project-dialog aria-labelledby="wb-project-heading">
+    <form data-project-form>
+      <h3 id="wb-project-heading">新建项目</h3>
+      <label>项目名称<input name="name" maxlength="60" required></label>
+      <label>分类（每行一项）<textarea name="categories" rows="4"></textarea></label>
+      <label>状态（每行一项）<textarea name="statuses" rows="5"></textarea></label>
+      <p class="muted">「等待中」和「已完成」用于工作台联动。已有任务使用的分类和状态会保留到该任务改用其他选项。</p>
+      <p class="muted" data-project-error role="alert"></p>
+      <div class="dialog-buttons"><button class="button" type="button" data-cancel-project>取消</button><button class="button primary" type="submit">保存项目</button></div>
+    </form>
+  </dialog>
+
   <dialog data-login-dialog aria-labelledby="wb-login-heading">
     <form data-login-form>
       <h3 id="wb-login-heading">登录工作台</h3>
@@ -321,6 +336,7 @@
       const statusPreferenceKey = `${storageKey}:status-filter`;
       const todayProjectPreferenceKey = `${storageKey}:today-project`;
       const projectOrderKey = `${storageKey}:project-order`;
+      const projectSettingsKey = `${storageKey}:project-settings`;
       const viewPreferenceKey = `${storageKey}:view`;
       function localDate(offset = 0) {
         const date = new Date();
@@ -380,6 +396,8 @@
       const tasks = readTasks();
       const readOrder = (value) => Array.isArray(value) ? [...new Set(value.filter((name) => typeof name === 'string'))] : [];
       let projectOrder = readOrder(readCached(projectOrderKey));
+      const readProjectSettings = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      let projectSettings = readProjectSettings(readCached(projectSettingsKey));
       const cloud = window.supabase?.createClient('https://yytyntrgqkddfsliooke.supabase.co', 'sb_publishable_r82IW91PSRwRa_dye0g1Cw_qU0zLeDW', {
         auth: { storageKey: 'project-workspace-supabase-session', detectSessionInUrl: false }
       });
@@ -406,11 +424,12 @@
         if (!account) {
           writeCached(storageKey, tasks);
           writeCached(projectOrderKey, projectOrder);
+          writeCached(projectSettingsKey, projectSettings);
           return;
         }
         dirty = true;
         const baseVersion = conflict ? readCached(draftKey())?.version : cloudVersion;
-        writeCached(draftKey(), { version: baseVersion, tasks, projectOrder });
+        writeCached(draftKey(), { version: baseVersion, tasks, projectOrder, projectSettings });
         if (conflict) return;
         showCloud('有修改待同步');
         clearTimeout(saveTimer);
@@ -425,14 +444,15 @@
         dirty = false;
         const snapshot = structuredClone(tasks);
         const orderSnapshot = [...projectOrder];
+        const projectSnapshot = structuredClone(projectSettings);
         const version = cloudVersion;
         saving = (async () => {
           showCloud('正在保存到云端…');
           try {
             const table = cloud.from(documentTable);
             const result = version === null
-              ? await table.insert({ user_id: userId, tasks: snapshot, project_order: orderSnapshot, version: 1 }).select('version').single()
-              : await table.update({ tasks: snapshot, project_order: orderSnapshot, version: version + 1 }).eq('user_id', userId).eq('version', version).select('version').maybeSingle();
+              ? await table.insert({ user_id: userId, tasks: snapshot, project_order: orderSnapshot, project_settings: projectSnapshot, version: 1 }).select('version').single()
+              : await table.update({ tasks: snapshot, project_order: orderSnapshot, project_settings: projectSnapshot, version: version + 1 }).eq('user_id', userId).eq('version', version).select('version').maybeSingle();
             if (result.error && result.error.code !== '23505') throw result.error;
             if (!result.data) {
               conflict = true;
@@ -441,7 +461,7 @@
               return;
             }
             cloudVersion = result.data.version;
-            writeCached(draftKey(), dirty ? { version: cloudVersion, tasks, projectOrder } : null);
+            writeCached(draftKey(), dirty ? { version: cloudVersion, tasks, projectOrder, projectSettings } : null);
             showCloud(dirty ? '有修改待同步' : '已保存到云端');
           } catch {
             dirty = true;
@@ -452,7 +472,7 @@
       }
 
       async function loadCloud(session, discardDraft = false) {
-        const { data, error } = await cloud.from(documentTable).select('tasks,version,project_order').eq('user_id', session.user.id).maybeSingle();
+        const { data, error } = await cloud.from(documentTable).select('tasks,version,project_order,project_settings').eq('user_id', session.user.id).maybeSingle();
         if (error) throw error;
         if (account && !discardDraft && dirty && !conflict) return;
         account = session.user;
@@ -464,6 +484,7 @@
         dirty = hasDraft;
         tasks.splice(0, tasks.length, ...(hasDraft ? draft.tasks : data?.tasks ?? []));
         projectOrder = readOrder(hasDraft ? draft.projectOrder ?? data?.project_order : data?.project_order);
+        projectSettings = readProjectSettings(hasDraft ? draft.projectSettings ?? data?.project_settings : data?.project_settings);
         selectView(preferredView(), false, false);
         showCloud(conflict ? '云端有更新。本机草稿仍可查看。' : hasDraft ? '正在恢复本机草稿…' : '已连接云端');
         if (hasDraft && !conflict) await syncTasks();
@@ -482,6 +503,9 @@
       const todayProjectFilter = find('[data-today-project]');
       let todayProject = readCached(todayProjectPreferenceKey);
       const statusFilter = find('[data-status-filter]');
+      let filterStatuses = [];
+      const projectDialog = find('[data-project-dialog]');
+      const projectForm = find('[data-project-form]');
       const savedStatuses = readCached(statusPreferenceKey);
       const statusByView = Array.isArray(savedStatuses) ? { all: savedStatuses } : savedStatuses && typeof savedStatuses === 'object' ? savedStatuses : {};
       const selectedStatuses = new Set();
@@ -520,6 +544,13 @@
         return inView(task, view) && (view !== 'today' || !todayProjectFilter.value || task.project === todayProjectFilter.value);
       }
 
+      function projectOptions(project, field) {
+        const config = Object.hasOwn(projectSettings, project) ? projectSettings[project] : null;
+        const fallback = field === 'statuses' ? statuses : categories;
+        const configured = Array.isArray(config?.[field]) ? config[field] : fallback;
+        return field === 'statuses' ? [...new Set([...configured, '等待中', '已完成'])] : configured;
+      }
+
       function matchesSearch(task, terms) {
         const content = [task.title, task.project, task.category, task.stream, task.next, task.notes,
           ...task.subtasks.flatMap((subtask) => [subtask.title, subtask.notes])]
@@ -533,7 +564,7 @@
         const visible = query ? tasks.filter((task) => matchesSearch(task, terms))
           : tasks.filter((task) => matchesView(task)
             && (!categoryFilter.value || task.category === categoryFilter.value)
-            && (!selectedStatuses.size || selectedStatuses.size === statuses.length || selectedStatuses.has(task.status)));
+            && (!selectedStatuses.size || selectedStatuses.size === filterStatuses.length || selectedStatuses.has(task.status)));
         const selectionIsVisible = visible.some((task) => task.id === selectedId);
         const keepNewTask = editingNewTask && currentTask() && inView(currentTask(), view);
         if (!selectionIsVisible && !keepNewTask) selectedId = visible[0]?.id;
@@ -726,12 +757,14 @@
         find('[data-focus]').setAttribute('aria-pressed', String(pinned));
         find('[data-focus]').textContent = pinned ? '移出今日推进' : '加入今日推进';
         find('[data-subtask-name]').value = '';
+        options(find('#wb-category-options'), [...new Set([...projectOptions(task.project, 'categories'), task.category].filter(Boolean))]);
+        options(find('[data-field="status"]'), [...new Set([...projectOptions(task.project, 'statuses'), task.status].filter(Boolean))]);
         fields.forEach((field) => { field.value = task[field.dataset.field] ?? ''; });
         renderSubtasks(task);
       }
 
       function orderedProjects() {
-        const existing = [...new Set(tasks.map((task) => task.project))];
+        const existing = [...new Set([...tasks.map((task) => task.project), ...Object.keys(projectSettings)])];
         return [...projectOrder.filter((name) => existing.includes(name)), ...existing.filter((name) => !projectOrder.includes(name))];
       }
 
@@ -740,19 +773,20 @@
         const searching = Boolean(searchInput.value.trim());
         if (view.startsWith('project:') && !allProjects.some((name) => projectScope(name) === view)) {
           view = 'all';
-          restoreStatusSelection();
         }
+        const project = view.startsWith('project:') ? view.slice(8) : null;
         todayProjectFilter.hidden = view !== 'today';
         options(todayProjectFilter, allProjects, '全部项目');
         if (allProjects.includes(todayProject)) todayProjectFilter.value = todayProject;
         const usedCategories = [...new Set(tasks.filter(matchesView).map((task) => task.category).filter(Boolean))];
-        const allCategories = [...new Set([...categories, ...usedCategories])];
+        const allCategories = [...new Set([...(project ? projectOptions(project, 'categories') : []), ...usedCategories])];
         const selectedCategory = categoryFilter.value;
-        options(categoryFilter, allCategories.filter((category) => usedCategories.includes(category)), '全部分类');
-        if (usedCategories.includes(selectedCategory)) categoryFilter.value = selectedCategory;
+        options(categoryFilter, allCategories, '全部分类');
+        if (allCategories.includes(selectedCategory)) categoryFilter.value = selectedCategory;
         options(find('#wb-project-options'), allProjects);
-        options(find('#wb-category-options'), allCategories);
+        refreshStatusOptions(project);
         find('[data-list-filters]').hidden = searching;
+        find('[data-project-settings]').hidden = !project || searching;
         find('[data-search-clear]').hidden = !searchInput.value;
         find('#wb-list-heading').textContent = searching ? '搜索结果' : viewLabels[view] ?? view.slice(8);
         find('[data-new-label]').textContent = view.startsWith('project:') ? '在此项目新建' : '新建任务';
@@ -795,7 +829,6 @@
         categoryFilter.value = '';
         statusFilter.open = false;
         if (remember) writeCached(viewPreferenceKey, scope);
-        restoreStatusSelection();
         refresh();
       }
 
@@ -890,7 +923,10 @@
         const project = projectInput.value.trim();
         if (!project) { projectInput.value = ''; projectInput.reportValidity(); return; }
         selectedId = globalThis.crypto.randomUUID?.() ?? `task-${Date.now()}`;
-        tasks.unshift({ id: selectedId, project, title, category: '交付与验证', status: '待开始', subtasks: [], nextSubtaskIndex: null });
+        const projectCategories = projectOptions(project, 'categories');
+        const projectStatuses = projectOptions(project, 'statuses');
+        const category = projectCategories.includes('交付与验证') ? '交付与验证' : projectCategories[0] ?? '';
+        tasks.unshift({ id: selectedId, project, title, category, status: projectStatuses[0], subtasks: [], nextSubtaskIndex: null });
         saveTasks();
         dialog.close();
         input.value = '';
@@ -901,13 +937,13 @@
 
       function updateStatusLabel() {
         const count = selectedStatuses.size;
-        find('[data-status-label]').textContent = count === 0 || count === statuses.length ? '全部状态'
+        find('[data-status-label]').textContent = count === 0 || count === filterStatuses.length ? '全部状态'
           : count === 1 ? [...selectedStatuses][0] : `状态 · 已选 ${count} 项`;
       }
 
       function setAllStatuses(checked) {
         selectedStatuses.clear();
-        if (checked) statuses.forEach((status) => selectedStatuses.add(status));
+        if (checked) filterStatuses.forEach((status) => selectedStatuses.add(status));
         statusFilter.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = checked; });
         applyStatusSelection();
       }
@@ -923,25 +959,32 @@
       function restoreStatusSelection() {
         selectedStatuses.clear();
         const saved = statusByView[view];
-        if (Array.isArray(saved)) saved.filter((status) => statuses.includes(status)).forEach((status) => selectedStatuses.add(status));
+        if (Array.isArray(saved)) saved.filter((status) => filterStatuses.includes(status)).forEach((status) => selectedStatuses.add(status));
         statusFilter.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = selectedStatuses.has(checkbox.value); });
         updateStatusLabel();
       }
 
-      statuses.forEach((status) => {
-        const label = element('label');
-        const checkbox = element('input');
-        checkbox.type = 'checkbox';
-        checkbox.value = status;
-        checkbox.addEventListener('change', () => {
-          if (checkbox.checked) selectedStatuses.add(status);
-          else selectedStatuses.delete(status);
-          applyStatusSelection();
-        });
-        label.append(checkbox, element('span', status));
-        find('[data-status-options]').append(label);
-      });
-      restoreStatusSelection();
+      function refreshStatusOptions(project) {
+        const active = [...new Set([...(project ? projectOptions(project, 'statuses') : statuses),
+          ...tasks.filter(matchesView).map((task) => task.status).filter(Boolean)])];
+        if (active.join('\n') !== filterStatuses.join('\n')) {
+          filterStatuses = active;
+          find('[data-status-options]').replaceChildren(...active.map((status) => {
+            const label = element('label');
+            const checkbox = element('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = status;
+            checkbox.addEventListener('change', () => {
+              if (checkbox.checked) selectedStatuses.add(status);
+              else selectedStatuses.delete(status);
+              applyStatusSelection();
+            });
+            label.append(checkbox, element('span', status));
+            return label;
+          }));
+        }
+        restoreStatusSelection();
+      }
       find('[data-status-all]').addEventListener('click', () => { setAllStatuses(true); });
       find('[data-status-clear]').addEventListener('click', () => { setAllStatuses(false); });
       document.addEventListener('click', (event) => {
@@ -953,7 +996,42 @@
           find('[data-status-label]').focus();
         }
       });
-      options(find('[data-field="status"]'), statuses);
+      function openProjectSettings(project) {
+        const fields = projectForm.elements;
+        fields.name.value = project ?? '';
+        fields.name.readOnly = Boolean(project);
+        fields.categories.value = projectOptions(project, 'categories').join('\n');
+        fields.statuses.value = projectOptions(project, 'statuses').join('\n');
+        find('#wb-project-heading').textContent = project ? '项目设置' : '新建项目';
+        find('[data-project-error]').textContent = '';
+        projectDialog.showModal();
+      }
+
+      find('[data-create-project]').addEventListener('click', () => openProjectSettings(null));
+      find('[data-project-settings]').addEventListener('click', () => openProjectSettings(view.slice(8)));
+      find('[data-cancel-project]').addEventListener('click', () => projectDialog.close());
+      projectForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const fields = projectForm.elements;
+        const name = fields.name.value.trim();
+        const error = find('[data-project-error]');
+        if (!name || (!fields.name.readOnly && orderedProjects().includes(name))) {
+          error.textContent = name ? '已存在同名项目。' : '请输入项目名称。';
+          return;
+        }
+        const readLines = (field) => [...new Set(field.value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean))];
+        const projectCategories = readLines(fields.categories);
+        const projectStatuses = readLines(fields.statuses);
+        if (!projectCategories.length || !projectStatuses.length) {
+          error.textContent = '请至少填写一个分类和一个状态。';
+          return;
+        }
+        projectSettings = { ...projectSettings, [name]: { categories: projectCategories, statuses: projectStatuses } };
+        saveTasks();
+        projectDialog.close();
+        searchInput.value = '';
+        selectView(projectScope(name));
+      });
 
       find('.sidebar').addEventListener('click', (event) => {
         const button = event.target.closest('[data-view]');
@@ -1105,6 +1183,7 @@
           dirty = false;
           tasks.splice(0, tasks.length, ...readTasks());
           projectOrder = readOrder(readCached(projectOrderKey));
+          projectSettings = readProjectSettings(readCached(projectSettingsKey));
           showCloud('本地模式 · 登录后可跨设备同步');
           selectView('all', false, false);
         } catch { showCloud('暂时无法退出，请重试。'); }
