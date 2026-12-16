@@ -114,6 +114,7 @@
     #workbench-detail .status-filter summary { padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
     #workbench-detail .status-popover { position: absolute; inset: calc(100% + 5px) 0 auto auto; z-index: 2; min-width: max(100%, 128px); padding: 7px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 9px 28px rgb(0 0 0 / .12); }
     #workbench-detail .status-popover label { display: flex; align-items: center; gap: 7px; padding: 5px; }
+    #workbench-detail [data-category-filter] .status-popover { left: 0; right: auto; }
     #workbench-detail .status-popover label:hover { background: var(--selected); border-radius: 4px; }
     #workbench-detail .status-actions { display: flex; gap: 5px; margin-top: 4px; }
     #workbench-detail .status-actions button { flex: 1; padding-inline: 5px; white-space: nowrap; font-size: 12px; }
@@ -251,7 +252,16 @@
         <header class="list-heading"><h1 id="wb-list-heading">全部任务</h1><span class="muted" data-results aria-live="polite"></span><button type="button" class="button" data-project-settings hidden>项目设置</button></header>
         <div class="filters" data-list-filters>
           <select data-today-project aria-label="按项目筛选今日推进" hidden></select>
-          <select data-category-filter aria-label="按分类筛选"></select>
+          <details class="status-filter" data-category-filter>
+            <summary data-category-label>全部分类</summary>
+            <div class="status-popover" role="group" aria-label="按分类筛选，可多选">
+              <div data-category-options></div>
+              <div class="status-actions">
+                <button type="button" class="button" data-category-all>全选</button>
+                <button type="button" class="button" data-category-clear>清空选择</button>
+              </div>
+            </div>
+          </details>
           <details class="status-filter" data-status-filter>
             <summary data-status-label>全部状态</summary>
             <div class="status-popover" role="group" aria-label="按状态筛选，可多选">
@@ -499,16 +509,12 @@
       let editingNewTask = false;
       const dialog = find('dialog');
       const loginDialog = find('[data-login-dialog]');
-      const categoryFilter = find('[data-category-filter]');
+      const categoryFilter = createMultiFilter('category', '分类', `${storageKey}:category-filter`);
       const todayProjectFilter = find('[data-today-project]');
       let todayProject = readCached(todayProjectPreferenceKey);
-      const statusFilter = find('[data-status-filter]');
-      let filterStatuses = [];
+      const statusFilter = createMultiFilter('status', '状态', statusPreferenceKey);
       const projectDialog = find('[data-project-dialog]');
       const projectForm = find('[data-project-form]');
-      const savedStatuses = readCached(statusPreferenceKey);
-      const statusByView = Array.isArray(savedStatuses) ? { all: savedStatuses } : savedStatuses && typeof savedStatuses === 'object' ? savedStatuses : {};
-      const selectedStatuses = new Set();
       const projectNav = find('[data-project-nav]');
       let projectDrag = null;
       let sortingProjects = false;
@@ -563,8 +569,7 @@
         const terms = query ? query.split(/\s+/u) : [];
         const visible = query ? tasks.filter((task) => matchesSearch(task, terms))
           : tasks.filter((task) => matchesView(task)
-            && (!categoryFilter.value || task.category === categoryFilter.value)
-            && (!selectedStatuses.size || selectedStatuses.size === filterStatuses.length || selectedStatuses.has(task.status)));
+            && categoryFilter.matches(task.category) && statusFilter.matches(task.status));
         const selectionIsVisible = visible.some((task) => task.id === selectedId);
         const keepNewTask = editingNewTask && currentTask() && inView(currentTask(), view);
         if (!selectionIsVisible && !keepNewTask) selectedId = visible[0]?.id;
@@ -757,7 +762,7 @@
         find('[data-focus]').setAttribute('aria-pressed', String(pinned));
         find('[data-focus]').textContent = pinned ? '移出今日推进' : '加入今日推进';
         find('[data-subtask-name]').value = '';
-        options(find('#wb-category-options'), [...new Set([...projectOptions(task.project, 'categories'), task.category].filter(Boolean))]);
+        options(find('#wb-category-options'), projectOptions(task.project, 'categories'));
         options(find('[data-field="status"]'), [...new Set([...projectOptions(task.project, 'statuses'), task.status].filter(Boolean))]);
         fields.forEach((field) => { field.value = task[field.dataset.field] ?? ''; });
         renderSubtasks(task);
@@ -778,13 +783,17 @@
         todayProjectFilter.hidden = view !== 'today';
         options(todayProjectFilter, allProjects, '全部项目');
         if (allProjects.includes(todayProject)) todayProjectFilter.value = todayProject;
-        const usedCategories = [...new Set(tasks.filter(matchesView).map((task) => task.category).filter(Boolean))];
-        const allCategories = [...new Set([...(project ? projectOptions(project, 'categories') : []), ...usedCategories])];
-        const selectedCategory = categoryFilter.value;
-        options(categoryFilter, allCategories, '全部分类');
-        if (allCategories.includes(selectedCategory)) categoryFilter.value = selectedCategory;
+        const scopedTasks = tasks.filter(matchesView);
+        const scopedProject = project ?? (view === 'today' ? todayProjectFilter.value : '');
+        const usedCategories = scopedTasks.filter((task) =>
+          !Object.hasOwn(projectSettings, task.project) || projectOptions(task.project, 'categories').includes(task.category))
+          .map((task) => task.category).filter(Boolean);
+        const configuredProjects = scopedProject ? [scopedProject]
+          : [...new Set(scopedTasks.map((task) => task.project))].filter((name) => Object.hasOwn(projectSettings, name));
+        categoryFilter.setOptions([...new Set([...configuredProjects.flatMap((name) => projectOptions(name, 'categories')), ...usedCategories])]);
+        statusFilter.setOptions([...new Set([...(project ? projectOptions(project, 'statuses') : statuses),
+          ...scopedTasks.map((task) => task.status).filter(Boolean)])]);
         options(find('#wb-project-options'), allProjects);
-        refreshStatusOptions(project);
         find('[data-list-filters]').hidden = searching;
         find('[data-project-settings]').hidden = !project || searching;
         find('[data-search-clear]').hidden = !searchInput.value;
@@ -826,8 +835,8 @@
       function selectView(scope, editNew = false, remember = true) {
         view = scope;
         editingNewTask = editNew;
-        categoryFilter.value = '';
-        statusFilter.open = false;
+        categoryFilter.close();
+        statusFilter.close();
         if (remember) writeCached(viewPreferenceKey, scope);
         refresh();
       }
@@ -935,67 +944,54 @@
         find('#wb-title').focus();
       }
 
-      function updateStatusLabel() {
-        const count = selectedStatuses.size;
-        find('[data-status-label]').textContent = count === 0 || count === filterStatuses.length ? '全部状态'
-          : count === 1 ? [...selectedStatuses][0] : `状态 · 已选 ${count} 项`;
-      }
-
-      function setAllStatuses(checked) {
-        selectedStatuses.clear();
-        if (checked) filterStatuses.forEach((status) => selectedStatuses.add(status));
-        statusFilter.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = checked; });
-        applyStatusSelection();
-      }
-
-      function applyStatusSelection() {
-        editingNewTask = false;
-        statusByView[view] = [...selectedStatuses];
-        writeCached(statusPreferenceKey, statusByView);
-        updateStatusLabel();
-        refresh();
-      }
-
-      function restoreStatusSelection() {
-        selectedStatuses.clear();
-        const saved = statusByView[view];
-        if (Array.isArray(saved)) saved.filter((status) => filterStatuses.includes(status)).forEach((status) => selectedStatuses.add(status));
-        statusFilter.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = selectedStatuses.has(checkbox.value); });
-        updateStatusLabel();
-      }
-
-      function refreshStatusOptions(project) {
-        const active = [...new Set([...(project ? projectOptions(project, 'statuses') : statuses),
-          ...tasks.filter(matchesView).map((task) => task.status).filter(Boolean)])];
-        if (active.join('\n') !== filterStatuses.join('\n')) {
-          filterStatuses = active;
-          find('[data-status-options]').replaceChildren(...active.map((status) => {
-            const label = element('label');
-            const checkbox = element('input');
-            checkbox.type = 'checkbox';
-            checkbox.value = status;
-            checkbox.addEventListener('change', () => {
-              if (checkbox.checked) selectedStatuses.add(status);
-              else selectedStatuses.delete(status);
-              applyStatusSelection();
-            });
-            label.append(checkbox, element('span', status));
-            return label;
-          }));
+      function createMultiFilter(kind, title, key) {
+        const menu = find(`[data-${kind}-filter]`);
+        const summary = find(`[data-${kind}-label]`);
+        const container = find(`[data-${kind}-options]`);
+        const saved = readCached(key);
+        const byView = Array.isArray(saved) ? { all: saved } : saved && typeof saved === 'object' ? saved : {};
+        let available = [];
+        let selected = new Set();
+        const close = () => { menu.open = false; };
+        function commitSelection(values) {
+          editingNewTask = false;
+          byView[view] = values;
+          writeCached(key, byView);
+          refresh();
         }
-        restoreStatusSelection();
+        container.addEventListener('change', () => {
+          commitSelection([...container.querySelectorAll('input:checked')].map((checkbox) => checkbox.value));
+        });
+        find(`[data-${kind}-all]`).addEventListener('click', () => commitSelection([...available]));
+        find(`[data-${kind}-clear]`).addEventListener('click', () => commitSelection([]));
+        document.addEventListener('click', (event) => { if (!menu.contains(event.target)) close(); });
+        menu.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape') { close(); summary.focus(); }
+        });
+        return {
+          close,
+          matches: (value) => !selected.size || selected.has(value),
+          setOptions(values) {
+            if (values.length !== available.length || values.some((value, index) => value !== available[index])) {
+              available = values;
+              container.replaceChildren(...values.map((value) => {
+                const label = element('label');
+                const checkbox = element('input');
+                checkbox.type = 'checkbox';
+                checkbox.value = value;
+                label.append(checkbox, element('span', value));
+                return label;
+              }));
+            }
+            const previous = byView[view];
+            selected = new Set(Array.isArray(previous) ? previous.filter((value) => available.includes(value)) : []);
+            container.querySelectorAll('input').forEach((checkbox) => { checkbox.checked = selected.has(checkbox.value); });
+            const count = selected.size;
+            summary.textContent = !count || count === available.length ? `全部${title}`
+              : count === 1 ? [...selected][0] : `${title} · 已选 ${count} 项`;
+          }
+        };
       }
-      find('[data-status-all]').addEventListener('click', () => { setAllStatuses(true); });
-      find('[data-status-clear]').addEventListener('click', () => { setAllStatuses(false); });
-      document.addEventListener('click', (event) => {
-        if (!statusFilter.contains(event.target)) statusFilter.open = false;
-      });
-      statusFilter.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-          statusFilter.open = false;
-          find('[data-status-label]').focus();
-        }
-      });
       function openProjectSettings(project) {
         const fields = projectForm.elements;
         fields.name.value = project ?? '';
@@ -1052,7 +1048,6 @@
       searchInput.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && searchInput.value) clearSearch();
       });
-      categoryFilter.addEventListener('change', () => { editingNewTask = false; refresh(); });
       todayProjectFilter.addEventListener('change', () => {
         todayProject = todayProjectFilter.value;
         writeCached(todayProjectPreferenceKey, todayProject);
