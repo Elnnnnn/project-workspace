@@ -109,7 +109,12 @@
     #workbench-detail select, #workbench-detail input:not([type="checkbox"]), #workbench-detail textarea { min-width: 0; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); padding: 7px 9px; }
     #workbench-detail .workspace-search input:not([type="checkbox"]) { padding-inline: 33px; border-radius: 999px; background: var(--glass-light); }
     #workbench-detail .filters select { width: 100%; font-size: 12px; }
-    #workbench-detail [data-today-project] { grid-column: 1 / -1; }
+    #workbench-detail .today-project-menu { grid-column: 1 / -1; }
+    #workbench-detail .menu-source { display: none; }
+    #workbench-detail .single-menu summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #workbench-detail .single-menu .status-popover { left: 0; right: auto; width: 100%; max-height: min(260px, 40vh); overflow: auto; }
+    #workbench-detail .single-menu input[type="radio"] { accent-color: var(--accent); flex: none; width: 14px; height: 14px; margin: 0; }
+    #workbench-detail .single-menu .status-popover label span { min-width: 0; overflow-wrap: anywhere; }
     #workbench-detail .status-filter { position: relative; min-width: 0; font-size: 12px; }
     #workbench-detail .status-filter summary { padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
     #workbench-detail .status-popover { position: absolute; inset: calc(100% + 5px) 0 auto auto; z-index: 2; min-width: max(100%, 128px); padding: 7px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 9px 28px rgb(0 0 0 / .12); }
@@ -142,7 +147,7 @@
     #workbench-detail [data-focus][aria-pressed="true"] { background: var(--selected); color: var(--accent); }
     #workbench-detail .remove-task { color: var(--amber); }
     #workbench-detail .metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
-    #workbench-detail .metadata label { display: grid; gap: 4px; min-width: 0; }
+    #workbench-detail .metadata > :is(label, .menu-field) { display: grid; gap: 4px; min-width: 0; }
     #workbench-detail .metadata :is(select, input) { width: 100%; }
     #workbench-detail .next { margin-top: 17px; padding: 13px 15px; border: 1px solid var(--border); border-radius: 13px; background: var(--canvas); }
     #workbench-detail .next h3 { color: var(--accent); }
@@ -175,7 +180,8 @@
     #workbench-detail .empty { padding: 16px 15px; }
     #workbench-detail dialog { width: min(420px, calc(100% - 28px)); border: 1px solid var(--border); border-radius: 21px; padding: 21px; background: var(--surface); color: var(--text); box-shadow: 0 20px 70px rgb(0 0 0 / .2); }
     #workbench-detail dialog::backdrop { background: rgb(18 22 31 / .31); backdrop-filter: blur(3px); }
-    #workbench-detail dialog label { display: grid; gap: 4px; margin: 12px 0; }
+    #workbench-detail dialog :is(label, .menu-field) { display: grid; gap: 4px; margin: 12px 0; }
+    #workbench-detail dialog .status-popover label { display: flex; margin: 0; }
     #workbench-detail .dialog-buttons { display: flex; justify-content: flex-end; gap: 7px; }
     @media (min-width: 691px) and (min-height: 580px) {
       #workbench-detail { height: calc(100dvh - 2 * var(--frame-gutter)); }
@@ -280,9 +286,9 @@
       <section class="detail" aria-label="任务详情" data-detail>
         <header class="detail-head"><p class="muted" data-breadcrumb></p><h2><input id="wb-title" data-field="title" aria-label="任务名称" type="text" maxlength="100" required></h2><p class="muted" data-new-filter-note hidden>新任务已加入项目，当前筛选未包含它。</p></header>
         <div class="metadata">
-          <label><span class="muted">项目</span><input data-field="project" type="text" list="wb-project-options" maxlength="60"><datalist id="wb-project-options"></datalist></label>
-          <label><span class="muted">Category · 分类</span><input data-field="category" type="text" list="wb-category-options" maxlength="60"><datalist id="wb-category-options"></datalist></label>
-          <label><span class="muted">Status · 状态</span><select data-field="status"></select></label>
+          <div class="menu-field"><span class="muted">项目</span><select data-field="project" aria-label="项目"></select></div>
+          <div class="menu-field"><span class="muted">Category · 分类</span><select data-field="category" aria-label="分类"></select></div>
+          <div class="menu-field"><span class="muted">Status · 状态</span><select data-field="status" aria-label="状态"></select></div>
           <label><span class="muted">DDL · 截止日期</span><input data-field="due" type="date"></label>
         </div>
         <div class="metadata wait-fields" data-wait-fields hidden>
@@ -308,7 +314,7 @@
   <dialog aria-labelledby="wb-new-heading">
     <h3 id="wb-new-heading">新建任务</h3>
     <label>任务名称<input type="text" data-task-name maxlength="100" required></label>
-    <label>所属项目<input type="text" data-new-project list="wb-project-options" maxlength="60" required></label>
+    <div class="menu-field"><span>所属项目</span><select data-new-project aria-label="所属项目"></select><p class="muted" data-new-project-error role="alert"></p></div>
     <div class="dialog-buttons"><button type="button" class="button" data-cancel>取消</button><button type="button" class="button primary" data-create>创建</button></div>
   </dialog>
 
@@ -523,6 +529,7 @@
       const subtasks = find('[data-subtasks]');
       const fields = [...root.querySelectorAll('[data-field]')];
       const currentTask = () => tasks.find((task) => task.id === selectedId);
+      const singleMenus = new Map();
 
       function element(tag, text, className) {
         const node = document.createElement(tag);
@@ -537,6 +544,58 @@
           select.prepend(new Option(placeholder, ''));
           select.value = '';
         }
+      }
+
+      function installSingleMenus() {
+        root.querySelectorAll('select').forEach((select, index) => {
+          const menu = element('details', '', 'status-filter single-menu');
+          if (select === todayProjectFilter) menu.classList.add('today-project-menu');
+          const summary = element('summary');
+          const choices = element('div', '', 'status-popover');
+          const label = select.getAttribute('aria-label');
+          choices.setAttribute('role', 'radiogroup');
+          choices.setAttribute('aria-label', label);
+          menu.append(summary, choices);
+          select.after(menu);
+          select.classList.add('menu-source');
+          document.addEventListener('click', (event) => { if (!menu.contains(event.target)) menu.open = false; });
+          menu.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && menu.open) {
+              event.preventDefault();
+              menu.open = false;
+              summary.focus();
+              event.stopPropagation();
+            }
+          });
+          choices.addEventListener('change', (event) => {
+            select.value = event.target.value;
+            menu.open = false;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            summary.focus();
+          });
+          singleMenus.set(select, { menu, summary, choices, index });
+        });
+      }
+
+      function syncSingleMenu(select) {
+        const { menu, summary, choices, index } = singleMenus.get(select);
+        const label = select.getAttribute('aria-label');
+        const value = select.selectedOptions[0]?.textContent || `选择${label}`;
+        menu.hidden = select.hidden;
+        summary.textContent = value;
+        summary.setAttribute('aria-label', `${label}：${value}`);
+        summary.title = value;
+        choices.replaceChildren(...Array.from(select.options).filter((option) => !option.hidden).map((option) => {
+          const row = element('label');
+          const radio = element('input');
+          radio.type = 'radio';
+          radio.name = `workspace-menu-${index}`;
+          radio.value = option.value;
+          radio.checked = option.selected;
+          radio.disabled = option.disabled;
+          row.append(radio, element('span', option.textContent));
+          return row;
+        }));
       }
 
       function inView(task, scope) {
@@ -555,6 +614,17 @@
         const fallback = field === 'statuses' ? statuses : categories;
         const configured = Array.isArray(config?.[field]) ? config[field] : fallback;
         return field === 'statuses' ? [...new Set([...configured, '等待中', '已完成'])] : configured;
+      }
+
+      function categoryMenuOptions(project) {
+        const configured = projectOptions(project, 'categories');
+        if (Object.hasOwn(projectSettings, project)) return configured;
+        return [...new Set([...configured, ...tasks.filter((task) => task.project === project).map((task) => task.category).filter(Boolean)])];
+      }
+
+      function statusMenuOptions(project) {
+        return [...new Set([...projectOptions(project, 'statuses'),
+          ...tasks.filter((task) => task.project === project).map((task) => task.status).filter(Boolean)])];
       }
 
       function matchesSearch(task, terms) {
@@ -762,9 +832,20 @@
         find('[data-focus]').setAttribute('aria-pressed', String(pinned));
         find('[data-focus]').textContent = pinned ? '移出今日推进' : '加入今日推进';
         find('[data-subtask-name]').value = '';
-        options(find('#wb-category-options'), projectOptions(task.project, 'categories'));
-        options(find('[data-field="status"]'), [...new Set([...projectOptions(task.project, 'statuses'), task.status].filter(Boolean))]);
-        fields.forEach((field) => { field.value = task[field.dataset.field] ?? ''; });
+        options(find('[data-field="project"]'), orderedProjects());
+        const categoryField = find('[data-field="category"]');
+        const availableCategories = categoryMenuOptions(task.project);
+        options(categoryField, availableCategories);
+        if (!availableCategories.includes(task.category)) {
+          const previous = new Option(task.category || '选择分类', task.category || '');
+          previous.hidden = true;
+          categoryField.add(previous);
+        }
+        options(find('[data-field="status"]'), statusMenuOptions(task.project));
+        fields.forEach((field) => {
+          field.value = task[field.dataset.field] ?? '';
+          if (singleMenus.has(field)) syncSingleMenu(field);
+        });
         renderSubtasks(task);
       }
 
@@ -783,6 +864,7 @@
         todayProjectFilter.hidden = view !== 'today';
         options(todayProjectFilter, allProjects, '全部项目');
         if (allProjects.includes(todayProject)) todayProjectFilter.value = todayProject;
+        syncSingleMenu(todayProjectFilter);
         const scopedTasks = tasks.filter(matchesView);
         const scopedProject = project ?? (view === 'today' ? todayProjectFilter.value : '');
         const usedCategories = scopedTasks.filter((task) =>
@@ -790,10 +872,10 @@
           .map((task) => task.category).filter(Boolean);
         const configuredProjects = scopedProject ? [scopedProject]
           : [...new Set(scopedTasks.map((task) => task.project))].filter((name) => Object.hasOwn(projectSettings, name));
-        categoryFilter.setOptions([...new Set([...configuredProjects.flatMap((name) => projectOptions(name, 'categories')), ...usedCategories])]);
-        statusFilter.setOptions([...new Set([...(project ? projectOptions(project, 'statuses') : statuses),
-          ...scopedTasks.map((task) => task.status).filter(Boolean)])]);
-        options(find('#wb-project-options'), allProjects);
+        categoryFilter.setOptions(scopedProject ? categoryMenuOptions(scopedProject)
+          : [...new Set([...configuredProjects.flatMap((name) => projectOptions(name, 'categories')), ...usedCategories])]);
+        statusFilter.setOptions(scopedProject ? statusMenuOptions(scopedProject)
+          : [...new Set([...statuses, ...scopedTasks.map((task) => task.status).filter(Boolean)])]);
         find('[data-list-filters]').hidden = searching;
         find('[data-project-settings]').hidden = !project || searching;
         find('[data-search-clear]').hidden = !searchInput.value;
@@ -930,7 +1012,11 @@
         if (!title) { input.value = ''; input.reportValidity(); return; }
         const projectInput = find('[data-new-project]');
         const project = projectInput.value.trim();
-        if (!project) { projectInput.value = ''; projectInput.reportValidity(); return; }
+        if (!project) {
+          find('[data-new-project-error]').textContent = '请选择所属项目。';
+          singleMenus.get(projectInput).summary.focus();
+          return;
+        }
         selectedId = globalThis.crypto.randomUUID?.() ?? `task-${Date.now()}`;
         const projectCategories = projectOptions(project, 'categories');
         const projectStatuses = projectOptions(project, 'statuses');
@@ -1107,8 +1193,18 @@
         if (event.key === 'Enter' && !event.isComposing) addSubtask();
       });
       find('[data-new]').addEventListener('click', () => {
-        find('[data-new-project]').value = view.startsWith('project:') ? view.slice(8) : '个人待办';
+        const project = find('[data-new-project]');
+        const available = orderedProjects();
+        options(project, available, '选择所属项目');
+        project.options[0].hidden = true;
+        project.value = view.startsWith('project:') ? view.slice(8) : available.includes('个人待办') ? '个人待办' : '';
+        find('[data-new-project-error]').textContent = '';
+        syncSingleMenu(project);
         dialog.showModal();
+      });
+      find('[data-new-project]').addEventListener('change', (event) => {
+        find('[data-new-project-error]').textContent = '';
+        syncSingleMenu(event.currentTarget);
       });
       find('[data-cancel]').addEventListener('click', () => dialog.close());
       find('[data-create]').addEventListener('click', createTask);
@@ -1184,6 +1280,7 @@
         } catch { showCloud('暂时无法退出，请重试。'); }
         finally { button.disabled = false; }
       });
+      installSingleMenus();
       refresh();
       if (cloud) cloud.auth.getSession().then(async ({ data }) => {
         if (data.session) await loadCloud(data.session);
